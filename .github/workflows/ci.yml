@@ -33,6 +33,7 @@ jobs:
           python webapp/test_collector_asr.py
           python webapp/test_media_store.py
           python webapp/test_model_config.py
+          python webapp/test_updater.py
           python webapp/test_workspace.py
 
       - name: Run JavaScript syntax & submission tests
@@ -40,4 +41,5 @@ jobs:
           node --check webapp/integration.js
           node --check webapp/design.js
           node --check webapp/js/intel.js
+          node --check webapp/js/updater.js
           node --test webapp/test_submission.cjs

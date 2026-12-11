@@ -8,9 +8,11 @@ import { bindJobActions } from './jobs.js';
 import * as accountsCrud from './accounts_crud.js';
 import * as reader from './reader.js';
 import * as intel from './intel.js';
+import * as updater from './updater.js';
 
-window.VcaModules = { api, accountsCrud, reader, intel, mountSettingsHealth };
+window.VcaModules = { api, accountsCrud, reader, intel, updater, mountSettingsHealth };
 window.showIntel = (tab) => intel.showIntel(tab);
+window.checkVideoHotUpdates = () => updater.checkForUpdates({ force: true, silent: false, openIfAvailable: true });
 
 function attachWorkspaceHooks() {
   bindJobActions({
@@ -26,6 +28,7 @@ function attachWorkspaceHooks() {
       const settingsEl = document.querySelector('#main .settings');
       if (settingsEl) {
         mountSettingsHealth(settingsEl);
+        updater.mountSettingsUpdater(settingsEl);
         intel.mountMcpSettings(settingsEl);
       }
       return result;
@@ -51,3 +54,4 @@ function attachWorkspaceHooks() {
 }
 
 attachWorkspaceHooks();
+updater.initAutoUpdater();

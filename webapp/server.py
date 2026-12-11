@@ -785,11 +785,22 @@ def api_health():
 
 
 _DESKTOP_FOCUS_CB = None
+_DESKTOP_QUIT_CB = None
 
 
 def set_desktop_focus_callback(cb):
     global _DESKTOP_FOCUS_CB
     _DESKTOP_FOCUS_CB = cb
+
+
+def set_desktop_quit_callback(cb):
+    global _DESKTOP_QUIT_CB
+    _DESKTOP_QUIT_CB = cb
+    try:
+        import updater
+        updater.set_quit_callback(cb)
+    except Exception:
+        pass
 
 
 @app.get("/api/app/info")
@@ -808,6 +819,46 @@ def api_app_info():
         data_dir=str(app_paths.data_dir()),
         port=PORT,
     )
+
+
+@app.get("/api/app/update/check")
+def api_app_update_check():
+    import updater
+    force = request.args.get("force", "").strip().lower() in ("1", "true", "yes")
+    return jsonify(updater.check_for_updates(force=force))
+
+
+@app.get("/api/app/update/status")
+def api_app_update_status():
+    import updater
+    return jsonify(updater.get_status())
+
+
+@app.post("/api/app/update/download")
+def api_app_update_download():
+    import updater
+    if callable(_DESKTOP_QUIT_CB):
+        updater.set_quit_callback(_DESKTOP_QUIT_CB)
+    body = request.get_json(force=True, silent=True) or {}
+    auto_install = bool(body.get("auto_install", True))
+    res = updater.start_download(auto_install=auto_install)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.post("/api/app/update/install")
+def api_app_update_install():
+    import updater
+    if callable(_DESKTOP_QUIT_CB):
+        updater.set_quit_callback(_DESKTOP_QUIT_CB)
+    res = updater.trigger_install()
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.post("/api/app/update/skip")
+def api_app_update_skip():
+    import updater
+    body = request.get_json(force=True, silent=True) or {}
+    return jsonify(updater.set_skipped_version(str(body.get("version") or "")))
 
 
 @app.post("/api/app/focus")
@@ -1766,7 +1817,7 @@ def collector_script():
 
 
 ALLOWED_JS_MODULES = frozenset({
-    'app.js', 'api.js', 'health.js', 'jobs.js', 'accounts_crud.js', 'reader.js', 'intel.js',
+    'app.js', 'api.js', 'health.js', 'jobs.js', 'accounts_crud.js', 'reader.js', 'intel.js', 'updater.js',
 })
 
 

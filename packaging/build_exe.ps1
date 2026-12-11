@@ -61,6 +61,7 @@ if (-not $SkipTests) {
     Invoke-Py @("webapp\test_phase2_crud_smart.py")
     Invoke-Py @("webapp\test_intel_and_mcp.py")
     Invoke-Py @("webapp\test_collector_asr.py")
+    Invoke-Py @("webapp\test_updater.py")
     if (Get-Command node -ErrorAction SilentlyContinue) {
         & node --test webapp\test_submission.cjs
         if ($LASTEXITCODE -ne 0) { throw "Node tests failed" }

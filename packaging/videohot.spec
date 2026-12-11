@@ -54,6 +54,7 @@ hiddenimports = [
     "radar_scheduler",
     "sync_policy",
     "transcripts",
+    "updater",
     "vca_batch",
     "mcp_server",
     "providers",

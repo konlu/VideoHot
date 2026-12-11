@@ -33,12 +33,13 @@ def _install_silent_subprocess_defaults() -> None:
         return
     create_no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
     create_new_console = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
+    detached_process = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
     gui_exes = {"explorer.exe", "msedge.exe", "chrome.exe", "notepad.exe"}
     orig_init = subprocess.Popen.__init__
 
     def _silent_popen_init(self, args, *pargs, **kwargs):
         flags = int(kwargs.get("creationflags") or 0)
-        if not (flags & create_new_console):
+        if not (flags & (create_new_console | detached_process)):
             first = ""
             if isinstance(args, (list, tuple)) and args:
                 first = str(args[0]).strip('"').lower()
@@ -473,6 +474,7 @@ def main() -> int:
             pass
 
     server.set_desktop_focus_callback(show_window)
+    server.set_desktop_quit_callback(shutdown_all)
 
     if "--server-only" in sys.argv:
         try:
