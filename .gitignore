@@ -1,0 +1,71 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+
+# Virtual environments & build outputs
+.env
+.venv/
+.venv-accounts/
+env/
+venv/
+build/
+dist/
+release/
+runtime/
+data/
+installer_out/
+*.spec.local
+
+# IDE & OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Media & subtitles (never commit large user media)
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.wav
+*.srt
+*.tmp
+*.temp
+
+# User data, credentials & databases (strictly ignored)
+webapp/config.json
+webapp/collector-state.json
+webapp/_sse_capture.txt
+webapp/accounts.sqlite3*
+*.sqlite3*
+*.bak
+webapp/.cookie-snapshot/
+webapp/transcript-cache/
+webapp/media-temp/
+webapp/downloaded-media/
+webapp/logs/
+logs/
+video-library/
+
+# Local third-party binaries & dependencies (downloaded during build/setup)
+tools/wx_channel-*/
+tools/wx_channel/
+node_modules/
+.listenhub/
+.coli/
+packaging/icon.ico
+packaging/staging/
+
+# Personal ad-hoc scripts
+_batch_analysis/
+_gen_batch_json.py
+_run_analyze_batch.py
+_run_extract.py
+_prewarm_funasr.py

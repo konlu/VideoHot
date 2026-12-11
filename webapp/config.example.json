@@ -1,0 +1,11 @@
+{
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "base_url": "https://api.deepseek.com",
+  "api_key": "",
+  "auto_analyze": false,
+  "asr_proofread": true,
+  "local_asr_engine": "coli",
+  "vault_path": "",
+  "media_dir": ""
+}

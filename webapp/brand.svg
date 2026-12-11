@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="vhBg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#171C26"/>
+      <stop offset="100%" stop-color="#090B10"/>
+    </linearGradient>
+    <linearGradient id="vhWhite" x1="16" y1="16" x2="34" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <linearGradient id="vhCoral" x1="48" y1="16" x2="29" y2="49" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF7D54"/>
+      <stop offset="55%" stop-color="#FF584C"/>
+      <stop offset="100%" stop-color="#F43F5E"/>
+    </linearGradient>
+    <linearGradient id="vhRim" x1="8" y1="2" x2="56" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.22)"/>
+      <stop offset="50%" stop-color="rgba(255,255,255,0.08)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0.04)"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#vhBg)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="14.5" stroke="url(#vhRim)" stroke-width="1"/>
+  <path d="M16.1 19.3C15.55 18.0 16.5 16.5 17.95 16.5H23.15C24.1 16.5 24.95 17.08 25.32 17.96L35.15 41.6L30.05 46.1L16.1 19.3Z" fill="url(#vhWhite)"/>
+  <path d="M29.4 44.85L33.2 36.9L35.15 41.6L30.05 46.1L29.4 44.85Z" fill="#090B10" opacity="0.20"/>
+  <path d="M40.85 16.5H46.05C47.5 16.5 48.45 18.0 47.9 19.3L34.75 45.95C33.85 47.75 31.28 47.75 30.35 45.98L29.8 44.9L38.68 17.96C39.05 17.08 39.9 16.5 40.85 16.5Z" fill="url(#vhCoral)"/>
+</svg>

@@ -1,0 +1,12 @@
+# Core web workbench & downloader dependencies
+flask>=3.0.0
+requests>=2.31.0
+yt-dlp>=2024.10.0
+pysrt>=1.1.2
+python-dotenv>=1.0.0
+
+# Optional: burned-in subtitle OCR & alternative local ASR engines
+# rapidocr-onnxruntime>=1.3.0
+# funasr>=1.1.0
+# modelscope>=1.18.0
+# openai-whisper>=20231117

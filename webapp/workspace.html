@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VideoHot</title>
+<script id="themeInit">try{const t=localStorage.getItem('vca-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch{}</script>
+<link rel="icon" href="/ui/brand.svg" type="image/svg+xml"><link rel="stylesheet" href="/ui/design.css"><link rel="stylesheet" href="/ui/workspace.css"></head><body>
+<header id="appTitlebar" class="app-titlebar" role="banner">
+  <div class="titlebar-brand" data-drag-region>
+    <img src="/ui/brand.svg" alt="" class="titlebar-logo">
+    <span class="titlebar-name">VideoHot</span>
+    <button type="button" id="titlebarNavToggle" class="titlebar-icon-btn" title="收起或展开侧边栏" aria-label="收起或展开侧边栏">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M5.75 2.5v11"/></svg>
+    </button>
+  </div>
+  <div id="topBarSlot" class="titlebar-slot" data-drag-region></div>
+  <div id="windowControls" class="win-controls" aria-label="窗口控制">
+    <button type="button" class="win-btn win-min" data-win-action="minimize" title="最小化" aria-label="最小化">
+      <svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+    </button>
+    <button type="button" class="win-btn win-max" data-win-action="maximize" title="最大化" aria-label="最大化">
+      <svg class="icon-max" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2.25" y="2.25" width="7.5" height="7.5" rx="1.2" stroke="currentColor" stroke-width="1.2"/></svg>
+      <svg class="icon-restore hidden" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="3.6" width="6.4" height="6.4" rx="1" stroke="currentColor" stroke-width="1.15"/><path d="M4.2 3.6V2.6c0-.45.35-.8.8-.8h4.4c.45 0 .8.35.8.8V7c0 .45-.35.8-.8.8h-.9" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>
+    </button>
+    <button type="button" class="win-btn win-close" data-win-action="close" title="关闭到托盘" aria-label="关闭窗口">
+      <svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+<div class="win-resize-edges" aria-hidden="true">
+  <span class="win-resize-edge edge-n" data-resize="n"></span>
+  <span class="win-resize-edge edge-s" data-resize="s"></span>
+  <span class="win-resize-edge edge-w" data-resize="w"></span>
+  <span class="win-resize-edge edge-e" data-resize="e"></span>
+  <span class="win-resize-edge edge-nw" data-resize="nw"></span>
+  <span class="win-resize-edge edge-ne" data-resize="ne"></span>
+  <span class="win-resize-edge edge-sw" data-resize="sw"></span>
+  <span class="win-resize-edge edge-se" data-resize="se"></span>
+</div>
+<aside><nav><button id="navAccounts" class="active" onclick="showAccounts()">对标账号</button><button id="navIntel" onclick="showIntel()">雷达与发现</button><button id="navJobs" onclick="showJobs()">分析任务<span id="navJobsBadge" class="nav-jobs-badge hidden"></span></button></nav><button id="queueStatus" class="queue-status hidden" onclick="showJobs()"></button><div class="aside-bottom"><a href="/legacy" target="_blank" rel="noopener">单条链接采集 ↗</a><button type="button" id="themeToggle" class="theme-toggle" data-theme-toggle aria-label="切换日间与夜间模式" aria-pressed="false"><svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="icon icon-moon hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.35 15.35A9 9 0 0 1 8.65 3.65a9 9 0 1 0 11.7 11.7Z"/></svg><span class="theme-label">切换日间模式</span></button><button data-settings-nav aria-label="连接与设置" onclick="showSettings()">连接与设置</button><div class="aside-meta"><span class="aside-meta-dot">VIDEOHOT</span><span>OPEN SOURCE</span></div></div><button type="button" class="mobile-theme-btn" data-theme-toggle aria-label="切换主题"><span class="theme-label">日/夜</span></button><button class="mobile-settings" onclick="showSettings()" style="margin-top:12px">设置</button></aside>
+<main id="main"></main><div id="selection" class="selection hidden"><span id="selectedCount"></span><select id="mode" aria-label="处理方式"><option value="smart" selected>获取逐字稿并识别带货</option><option value="text">识别发布文案带货</option><option value="video">获取口播并识别带货</option></select><button class="clear" onclick="selected.clear();renderSelection();document.querySelectorAll('td input').forEach(x=>x.checked=false)">清空</button><button id="deleteSelectedMedia" type="button" onclick="deleteSelectedMedia(this)">删除所选音视频</button><button id="exportSelected" type="button" onclick="exportSelectedContent(this)">导出到 Obsidian</button><button id="analyzeButton" onclick="analyze()">获取逐字稿并识别带货</button></div>
+<dialog id="archiveDialog" class="archive-reader" aria-labelledby="archiveTitle"><div class="archive-shell"><div id="archiveBody" class="archive-body" aria-live="polite"><header class="archive-header"><div class="archive-heading"><span class="archive-kicker">归档笔记</span><div class="archive-title-line"><h2 id="archiveTitle">正在读取…</h2><button type="button" id="archiveTitleToggle" class="archive-title-toggle hidden" aria-controls="archiveTitle" aria-expanded="false">展开标题</button></div><p id="archiveMeta"></p></div><button type="button" class="archive-close" aria-label="关闭归档内容" onclick="this.closest('dialog').close()">×</button><div class="archive-progress" aria-hidden="true"><span id="archiveProgress"></span></div></header><article id="archiveContent" class="archive-document"></article><footer class="archive-footer"><span id="archiveUpdated"></span><a id="archiveObsidian" class="archive-obsidian hidden">在 Obsidian 中打开</a></footer></div></div></dialog>
+<dialog id="addDialog" aria-labelledby="dialogTitle"><div class="dialog-top"><h2 id="dialogTitle">添加对标账号</h2><button aria-label="关闭" onclick="this.closest('dialog').close()">×</button></div><form id="accountForm"><label for="platform">平台</label><select id="platform" onchange="platformChanged()"><option value="douyin">抖音</option><option value="channels">视频号</option></select><div id="dyField"><label for="source">账号主页链接</label><div class="row"><input id="source" placeholder="https://www.douyin.com/user/MS4… 或 https://v.douyin.com/…"><button type="button" id="dyResolveBtn">识别名称</button></div><small>在电脑浏览器打开账号主页，复制地址栏完整链接（也支持分享短链）。粘贴后将自动匹配账号名称。</small><p id="dyResolveStatus" class="dy-resolve-status hidden" role="status"></p></div><div id="wxField" class="hidden"><label for="keyword">搜索视频号</label><div class="row"><input id="keyword" placeholder="输入视频号名称"><button type="button" onclick="searchWx()">搜索</button></div><small>请先登录电脑微信，再在微信里点开「视频号」并保持窗口开着，然后搜索名称。</small><div id="results" class="results"></div></div><label for="accountName">账号名称 / 备注</label><input id="accountName" placeholder="粘贴上方链接后自动匹配，也可填写自定义备注"><label for="category">分类</label><input id="category" list="categoryOptions" placeholder="例如：知识口播、商业观察"><datalist id="categoryOptions"></datalist><div id="initialSyncField"><label for="initialSync">保存后首次同步</label><select id="initialSync"><option value="recent" selected>快速拉取最新作品（推荐，约 40 条）</option><option value="full">拉取全部历史作品</option><option value="none">暂不刷新，稍后手动同步</option></select></div><div id="formError" class="notice hidden" role="alert"></div><div class="dialog-actions"><button type="button" onclick="document.getElementById('addDialog').close()">取消</button><button class="primary" type="submit">保存账号</button></div></form></dialog><dialog id="mediaCleanupDialog" class="media-cleanup-dialog" aria-labelledby="mediaCleanupTitle"><div class="dialog-top"><h2 id="mediaCleanupTitle">清理已下载音视频</h2><button type="button" aria-label="关闭" onclick="this.closest('dialog').close()">×</button></div><div id="mediaCleanupBody" class="media-cleanup-body"><p>正在扫描本地存储目录…</p></div></dialog><dialog id="videoPreviewDialog" class="video-preview-dialog" aria-labelledby="videoPreviewTitle"><div class="dialog-top"><h2 id="videoPreviewTitle">本地音视频预览</h2><button type="button" aria-label="关闭" onclick="const d=this.closest('dialog');const v=d.querySelector('video');if(v){v.pause();v.removeAttribute('src');v.load();}d.close()">×</button></div><div class="video-preview-body"><video id="videoPreviewPlayer" controls playsinline></video><div class="video-preview-foot"><small id="videoPreviewMeta"></small><div class="actions"><button type="button" id="videoPreviewReveal">定位文件</button><button type="button" id="videoPreviewCopy">复制信息</button></div></div></div></dialog><div id="toast" class="toast hidden" role="status"></div>
+<script src="/ui/design.js"></script>
+<script>
+const $=id=>document.getElementById(id), main=$('main');let accountList=[],current=null,categoryFilter='',accountFilter='all',page=1,workSort='platform',workQuery='',worksRequest=0,view='accounts',selected=new Set(),accountSelected=new Set(),editId=null,remoteId='',poll=null,toastTimer;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const platformName=p=>p==='douyin'?'抖音':'视频号';const num=n=>n==null?'—':Number(n).toLocaleString('zh-CN');const date=n=>n?new Date(Number(n)*1000).toLocaleDateString('zh-CN'):'日期未提供';
+const safeUrl=u=>/^https?:\/\//i.test(u||'')?esc(u):'';
+const avatarMarkup=(a,size='account-avatar')=>safeUrl(a.avatar)?`<img class="${size}" src="${safeUrl(a.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="${size} avatar-fallback">${esc((a.name||'?').slice(0,1))}</span>`;
+
+async function api(path,method='GET',body){const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});let data;try{data=await r.json()}catch{throw Error(r.status===405?'刷新接口未加载，请重启应用后再试':'服务返回异常，请确认应用已启动')}if(!r.ok||data.ok===false)throw Error(data.error||'请求失败');return data}
+function toast(s){$('toast').textContent=s;$('toast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.add('hidden'),6500)}
+function stopPoll(){clearTimeout(poll)}
+async function markAccountSeen(id){if(!id)return;try{await api(`library/accounts/${id}/seen`,'POST',{})}catch(e){}}
+function nav(v){document.querySelectorAll('.select-menu:popover-open').forEach(el=>el.hidePopover());view=v;stopPoll();$('navAccounts').classList.toggle('active',v==='accounts'||v==='detail');if($('navIntel'))$('navIntel').classList.toggle('active',v==='intel');$('navJobs').classList.toggle('active',v==='jobs');document.querySelectorAll('[data-settings-nav]').forEach(el=>el.classList.toggle('active',v==='settings'));$('selection').classList.add('hidden')}
+async function loadAccounts(){accountList=(await api('library/accounts')).items;renderCategories()}
+function renderCategories(){const cats=[...new Set(accountList.map(a=>a.category).filter(Boolean))];$('categoryOptions').innerHTML=cats.map(c=>`<option value="${esc(c)}">`).join('')}
+function matchesAccountFilter(account){return accountFilter==='all'||(accountFilter==='archived'?Number(account.archive_count)>0:account.platform===accountFilter)}
+function accountFilters(){return `<div class="platform-filters" role="group" aria-label="账号筛选">${[['all','全部'],['douyin','抖音'],['channels','视频号'],['archived','已归档']].map(([key,label])=>`<button type="button" data-account-filter="${key}" class="${accountFilter===key?'primary':''}" aria-pressed="${accountFilter===key}">${label}</button>`).join('')}</div>`}
+async function showAccounts(){const leaving=view==='detail'?current:null;if(leaving)await markAccountSeen(leaving);nav('accounts');current=null;selected.clear();await loadAccounts();const list=accountList.filter(a=>(!categoryFilter||a.category===categoryFilter)&&matchesAccountFilter(a));const busy=accountList.some(a=>a.syncing);main.innerHTML=`<div class="top"><div><h1>${esc(categoryFilter||'对标账号')}</h1><p class="subtitle">把值得研究的创作者，留在这里。</p></div><button class="primary" onclick="openAdd()">＋ 添加账号</button></div><div class="section-head"><div class="account-filter-summary">${accountFilters()}<small>${list.length} 个账号</small></div><div class="actions">${searchForm(false)}<small>按平台作品顺序</small><button id="deleteSelected" ${accountSelected.size?'':'disabled'} onclick="deleteSelectedAccounts()">删除所选</button><button ${busy?'disabled':''} onclick="refreshAllAccounts()">${busy?'正在刷新…':'↻ 刷新'}</button></div></div>`+(list.length?list.map(a=>`<div class="account" role="button" tabindex="0" data-id="${a.id}"><input type="checkbox" class="account-check" data-pick="${a.id}" ${accountSelected.has(a.id)?'checked':''} aria-label="选择 ${esc(a.name)}"><div class="avatar">${esc(a.name.slice(0,1))}</div><div class="account-info"><div class="account-name">${esc(a.name)}</div><small>${platformName(a.platform)} / ${esc(a.category)}</small></div><div class="account-meta"><span>${a.count} 条作品</span>${a.archive_count?`<span class="archive-count">已归档 ${a.archive_count}</span>`:''}${a.new_count?`<div class="new-count"><span class="badge badge-new">+${a.new_count} 新增</span></div>`:''}<br><small>${a.syncing?'正在同步…':a.refreshed?'最近同步 '+esc(a.refreshed.slice(5,16)):'尚未同步'}</small></div><span class="account-open">查看作品</span><button type="button" class="account-delete" data-delete="${a.id}">删除</button></div>`).join(''):`<div class="empty"><h2>${accountFilter==='archived'?'还没有已归档的作品':'先收藏一个值得研究的账号'}</h2><p>${accountFilter==='archived'?'分析作品并存入知识库后，它会出现在这里。':'抖音粘贴主页链接，视频号搜索名称。保存时分类，点进账号后再刷新作品。'}</p>${accountFilter==='archived'?'':'<button onclick="openAdd()">添加第一个账号</button>'}</div>`);bindSearch(false);main.querySelectorAll('[data-account-filter]').forEach(el=>el.onclick=()=>{accountFilter=el.dataset.accountFilter;showAccounts().catch(e=>toast(e.message))});main.querySelectorAll('[data-id]').forEach(el=>{el.onclick=()=>openAccount(el.dataset.id);el.onkeydown=e=>{if(e.target===el&&['Enter',' '].includes(e.key)){e.preventDefault();el.click()}}});main.querySelectorAll('[data-pick]').forEach(el=>{el.onclick=e=>e.stopPropagation();el.onchange=()=>{el.checked?accountSelected.add(el.dataset.pick):accountSelected.delete(el.dataset.pick);renderAccountSelection()}});main.querySelectorAll('[data-delete]').forEach(el=>{el.onclick=e=>{e.stopPropagation();deleteAccounts([el.dataset.delete])}});if(busy)poll=setTimeout(()=>showAccounts().catch(e=>toast(e.message)),2000)}
+async function openAccount(id){nav('detail');if(current!==id){selected.clear();page=1;workSort='platform';workQuery=''}current=id;await renderWorks()}
+async function renderWorks(){const id=current,request=++worksRequest;const d=await api(`library/accounts/${id}/works?page=${page}&sort=${workSort}&q=${encodeURIComponent(workQuery)}`);if(view!=='detail'||current!==id||request!==worksRequest)return;const a=d.account;main.innerHTML=`<button class="back-link" data-ui-icon="back" onclick="showAccounts()">全部账号</button><div class="top"><div><h1>${esc(a.name)}</h1><p class="subtitle">${platformName(a.platform)} / ${esc(a.category)}</p></div><div class="actions"><button onclick="openAdd('${a.id}')">编辑分类</button><button class="primary" ${a.syncing?'disabled':''} onclick="refreshAccount()">${a.syncing?'正在同步…':'↻ 刷新作品'}</button></div></div>${a.error?`<div class="notice" role="alert">${esc(a.error)}</div>`:''}<div class="section-head"><span>${d.total} 条${workQuery?'匹配':'已获取'}作品</span><div class="actions">${searchForm(true)}<small>${a.syncing?'正在读取平台分页，完成后更新列表':a.refreshed?'上次同步 '+esc(a.refreshed.slice(0,16)):'尚未刷新'}</small><select id="workSortSelect" aria-label="作品排序"><option value="platform">默认（平台顺序）</option><option value="likes">点赞高到低</option><option value="collects">收藏高到低</option><option value="comments">评论高到低</option><option value="shares">分享高到低</option><option value="published">时间新到旧</option></select></div></div>`+(d.items.length?`<div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="selectPage" aria-label="选择本页作品"></th><th>序号</th><th>作品</th><th class="sortable ${workSort==='likes'?'on':''}" data-sort="likes">点赞</th><th class="sortable ${workSort==='collects'?'on':''}" data-sort="collects">收藏</th><th class="sortable ${workSort==='comments'?'on':''}" data-sort="comments">评论</th><th class="sortable ${workSort==='shares'?'on':''}" data-sort="shares">分享</th></tr></thead><tbody>${d.items.map((w,i)=>`<tr class="${w.new?'work-new':''}"><td><input type="checkbox" data-work="${esc(w.id)}" aria-label="选择 ${esc(w.title)}" ${selected.has(w.id)?'checked':''}></td><td class="work-index">${w.index??(page-1)*40+i+1}</td><td><div class="work">${safeUrl(w.cover)?`<img class="cover" src="${safeUrl(w.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<div class="cover"></div>'}<div><div class="work-title">${safeUrl(w.url)?`<a href="${safeUrl(w.url)}" target="_blank" rel="noopener noreferrer">${esc(w.title)}</a>`:esc(w.title)}</div><small>${w.new?'<span class="badge badge-new">新增</span>':''}${w.cached?'<span class="badge">历史缓存</span>':''}${w.note?`<button type="button" class="archive-open" data-ui-icon="book" data-note-work="${esc(w.id)}">查看归档</button>`:''}${date(w.published)}</small></div></div></td><td>${num(w.likes)}</td><td>${num(w.collects)}</td><td>${num(w.comments)}</td><td>${num(w.shares)}</td></tr>`).join('')}</tbody></table></div><div class="pager"><small>— 表示平台未提供数据</small><button id="prev" ${page===1?'disabled':''}>上一页</button><span>${page} / ${Math.ceil(d.total/40)}</span><button id="next" ${page*40>=d.total?'disabled':''}>下一页</button></div>`:workQuery?'<div class="empty"><h2>没有找到匹配作品</h2><p>试试其他关键词，或清空搜索查看全部作品。</p></div>':'<div class="empty"><h2>账号已就位，作品还没同步</h2><p>点击右上角「刷新作品」获取账号的可见内容。后续也只有你点击刷新时，才会向平台检查更新。</p></div>');bindSearch(true);main.querySelectorAll('[data-note-work]').forEach(el=>el.onclick=e=>{e.preventDefault();e.stopPropagation();openArchive(id,el.dataset.noteWork)});main.querySelectorAll('[data-work]').forEach(el=>el.onchange=()=>{el.checked?selected.add(el.dataset.work):selected.delete(el.dataset.work);renderSelection()});if($('selectPage')){$('selectPage').checked=d.items.every(w=>selected.has(w.id));$('selectPage').onchange=e=>{d.items.forEach(w=>e.target.checked?selected.add(w.id):selected.delete(w.id));main.querySelectorAll('[data-work]').forEach(el=>el.checked=selected.has(el.dataset.work));renderSelection()};$('prev').onclick=()=>{page--;renderWorks().catch(e=>toast(e.message))};$('next').onclick=()=>{page++;renderWorks().catch(e=>toast(e.message))}}if($('workSortSelect')){$('workSortSelect').value=workSort;$('workSortSelect').onchange=e=>setWorkSort(e.target.value)}main.querySelectorAll('th[data-sort]').forEach(th=>th.onclick=()=>setWorkSort(th.dataset.sort));$('mode').options[1].disabled=a.platform==='channels';if(a.platform==='channels')$('mode').value='text';renderSelection();if(a.syncing)poll=setTimeout(()=>renderWorks().catch(e=>toast(e.message)),2000)}
+
+const baseRenderWorks=renderWorks;
+renderWorks=async function(){
+  await baseRenderWorks();
+  const select=$('workSortSelect');
+  if(!select||select.querySelector('option[value="archived"]'))return;
+  select.add(new Option('已归档','archived'));
+  select.value=workSort;
+  if(workSort==='archived'&&!main.querySelector('.table-wrap')){
+    const empty=main.querySelector('.empty');
+    if(empty)empty.innerHTML='<h2>还没有已归档作品</h2><p>将作品分析并存入知识库后，它会出现在这里。</p>';
+  }
+};
+
+let libraryQuery='',libraryPage=1,libraryRequest=0;
+function searchForm(detail){return `<form class="content-search" id="contentSearch" role="search"><input type="search" id="contentQuery" aria-label="${detail?'搜索当前账号内容':'搜索所有账号内容'}" placeholder="${detail?'搜索当前账号内容':'搜索所有账号内容'}" value="${esc(detail?workQuery:libraryQuery)}"><button type="submit">搜索</button><button type="button" id="clearSearch">清空</button></form>`}
+function bindSearch(detail){const form=$('contentSearch');if(!form)return;const run=()=>{if(detail){workQuery=$('contentQuery').value.trim();page=1;selected.clear();renderWorks().catch(e=>toast(e.message))}else{libraryQuery=$('contentQuery').value.trim();libraryPage=1;showLibraryResults().catch(e=>toast(e.message))}};form.onsubmit=e=>{e.preventDefault();run()};$('clearSearch').onclick=()=>{$('contentQuery').value='';run()};$('contentQuery').onsearch=()=>{if(!$('contentQuery').value)run()};if(!detail&&libraryQuery)showLibraryResults().catch(e=>toast(e.message))}
+function filterSearchGroups(groups,accounts,filter,category){
+  const allowed=new Set(accounts.filter(a=>matchesAccountFilter(a)&&(!category||a.category===category)).map(a=>a.id));
+  return groups.filter(group=>allowed.has(group.id));
+}
+async function showLibraryResults(){
+  const request=++libraryRequest, query=libraryQuery, filter=accountFilter, category=categoryFilter;
+  let box=$('libraryResults');
+  if(!box){box=document.createElement('section');box.id='libraryResults';main.querySelector('.section-head').after(box)}
+  const rows=()=>main.querySelectorAll('.account[data-id],main > .empty');
+  if(!query){box.remove();rows().forEach(x=>x.classList.remove('search-hidden'));return}
+  stopPoll();rows().forEach(x=>x.classList.add('search-hidden'));
+  box.innerHTML='<div class="search-summary" role="status">正在搜索所有账号…</div>';
+  let d;
+  try{d=await api('library/works?group=account&q='+encodeURIComponent(query)+(filter==='archived'?'&archived=1':''))}
+  catch(e){if(request===libraryRequest&&box.isConnected)box.innerHTML='<div class="search-summary" role="alert">搜索失败，请重新搜索。'+esc(e.message)+'</div>';return}
+  if(view!=='accounts'||request!==libraryRequest||!box.isConnected||filter!==accountFilter||category!==categoryFilter)return;
+  d.groups=filterSearchGroups(d.groups,accountList,filter,category);
+  d.total=d.groups.reduce((total,group)=>total+group.total,0);
+  box.innerHTML=`<header class="search-summary" role="status"><div class="search-summary-title">搜索结果 <span class="query-chip">${esc(query)}</span></div><div class="search-summary-count"><strong>${d.groups.length}</strong> 个账号<span class="summary-divider"></span><strong>${d.total}</strong> 条作品</div><p>${filter==='archived'?'已归档作品':filter==='all'?'全部平台':platformName(filter)} · 匹配标题与发布文案 · 点击账号展开作品</p></header>`+
+    (d.groups.length?d.groups.map(g=>`<details class="search-account" data-search-account="${esc(g.id)}"><summary><span class="avatar">${esc(g.name.slice(0,1))}</span><span class="search-account-name"><strong>${esc(g.name)}</strong><small>${platformName(g.platform)}</small></span><span class="match-count">${g.total} 条匹配</span><span class="group-toggle"><span class="group-expand-label">展开</span><span class="group-collapse-label">收起</span><svg class="group-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></summary><div class="search-account-works"></div></details>`).join(''):'<div class="empty"><h2>没有找到匹配作品</h2><p>换一个关键词，或清空搜索查看全部账号。</p></div>');
+  box.querySelectorAll('[data-search-account]').forEach(group=>{
+    let loaded=false,groupPage=1;
+    const content=group.querySelector('.search-account-works');
+    async function loadGroup(){
+      content.innerHTML='<p class="group-loading" role="status">正在加载作品…</p>';
+      try{
+        const result=await api(`library/accounts/${encodeURIComponent(group.dataset.searchAccount)}/works?q=${encodeURIComponent(query)}&page=${groupPage}${filter==='archived'?'&archived=1':''}`);
+        if(request!==libraryRequest||!group.isConnected)return;
+        content.innerHTML=result.items.map(w=>`<article class="group-work"><div class="work-title">${safeUrl(w.url)?`<a href="${safeUrl(w.url)}" target="_blank" rel="noopener noreferrer">${esc(w.title)}</a>`:esc(w.title)}</div><div class="group-work-meta">${w.note?`<button type="button" class="archive-open" data-ui-icon="book" data-note-work="${esc(w.id)}">查看归档</button>`:''}<time>${date(w.published)}</time></div></article>`).join('')+`<footer class="group-footer"><button class="view-matches">在账号内查看匹配作品</button><div class="group-pagination"><button class="group-prev" ${groupPage===1?'disabled':''} aria-label="上一页匹配作品">上一页</button><span>${groupPage} / ${Math.max(1,Math.ceil(result.total/40))}</span><button class="group-next" ${groupPage*40>=result.total?'disabled':''} aria-label="下一页匹配作品">下一页</button></div></footer>`;
+        content.querySelectorAll('[data-note-work]').forEach(el=>el.onclick=()=>openArchive(group.dataset.searchAccount,el.dataset.noteWork));
+        content.querySelector('.view-matches').onclick=()=>{nav('detail');current=group.dataset.searchAccount;workQuery=query;page=1;workSort='platform';selected.clear();renderWorks().catch(e=>toast(e.message))};
+        content.querySelector('.group-prev').onclick=()=>{groupPage--;loadGroup()};
+        content.querySelector('.group-next').onclick=()=>{groupPage++;loadGroup()};loaded=true;
+      }catch(e){loaded=false;content.innerHTML='<p class="group-loading" role="alert">'+esc(e.message)+'</p><button class="group-retry">重试</button>';content.querySelector('.group-retry').onclick=loadGroup}
+    }
+    group.ontoggle=()=>{if(group.open&&!loaded)loadGroup()};
+  });
+}
+
+let archiveRequest=0;
+function archiveInline(text){return esc(text).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')}
+function archiveParagraphs(text){
+  if(text.length<220)return[text];
+  const sentences=text.match(/[^。！？!?]+[。！？!?]?/g)||[text],chunks=[];
+  let chunk='';
+  for(const sentence of sentences){const next=sentence.trim();if(!next)continue;if(chunk&&chunk.length+next.length>180){chunks.push(chunk);chunk=''}chunk+=(chunk&&/[A-Za-z0-9]$/.test(chunk)&&/^[A-Za-z0-9]/.test(next)?' ':'')+next}
+  if(chunk)chunks.push(chunk);return chunks.length?chunks:[text];
+}
+function renderArchiveMarkdown(source){
+  const text=String(source||'').replace(/\r\n?/g,'\n').replace(/^---\n[\s\S]*?\n---\n?/,''),lines=text.split('\n'),html=[];
+  let paragraph=[],list='',code=[],inCode=false,firstTitle=true;
+  const closeParagraph=()=>{if(paragraph.length){archiveParagraphs(paragraph.join(' ')).forEach(text=>html.push(`<p>${archiveInline(text)}</p>`));paragraph=[]}};
+  const closeList=()=>{if(list){html.push(`</${list}>`);list=''}};
+  const closeCode=()=>{if(code.length){html.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);code=[]}};
+  for(const raw of lines){const line=raw.trimEnd(),trimmed=line.trim();
+    if(trimmed.startsWith('```')){closeParagraph();closeList();if(inCode)closeCode();inCode=!inCode;continue}
+    if(inCode){code.push(line);continue}
+    if(!trimmed){closeParagraph();closeList();continue}
+    const heading=trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if(heading){closeParagraph();closeList();if(firstTitle&&heading[1].length===1){firstTitle=false;continue}firstTitle=false;const level=Math.min(heading[1].length+1,4);html.push(`<h${level}>${archiveInline(heading[2])}</h${level}>`);continue}
+    firstTitle=false;
+    if(/^(-{3,}|\*{3,})$/.test(trimmed)){closeParagraph();closeList();html.push('<hr>');continue}
+    const bullet=trimmed.match(/^[-*]\s+(.+)$/),numbered=trimmed.match(/^\d+[.)]\s+(.+)$/);
+    if(bullet||numbered){closeParagraph();const wanted=bullet?'ul':'ol';if(list!==wanted){closeList();list=wanted;html.push(`<${list}>`)}html.push(`<li>${archiveInline((bullet||numbered)[1])}</li>`);continue}
+    closeList();
+    if(trimmed.startsWith('>')){closeParagraph();html.push(`<blockquote>${archiveInline(trimmed.replace(/^>\s?/,''))}</blockquote>`);continue}
+    if(/^\|.*\|$/.test(trimmed)){closeParagraph();html.push(`<div class="archive-table-line">${archiveInline(trimmed)}</div>`);continue}
+    paragraph.push(trimmed);
+  }
+  closeParagraph();closeList();if(inCode)closeCode();
+  return html.join('')||'<p class="archive-empty">归档笔记没有正文内容。</p>';
+}
+function decorateArchiveDocument(article){
+  const headings=[...article.querySelectorAll('h2,h3,h4')];
+  const original=headings.find(h=>h.textContent.trim()==='原始发布文案'),copy=original?.nextElementSibling;
+  if(copy?.matches('p')){const parts=copy.textContent.split(/(?=#)/),lead=(parts.shift()||'').trim(),tags=parts.map(x=>x.trim()).filter(Boolean);copy.classList.add('archive-original-copy');copy.innerHTML=`<span class="archive-copy-text">${esc(lead)}</span>`+(tags.length?`<span class="archive-tags">${tags.map(tag=>`<span>${esc(tag)}</span>`).join('')}</span>`:'')}
+  const metricsTitle=headings.find(h=>h.textContent.trim()==='采集时互动数据'),metrics=metricsTitle?.nextElementSibling;
+  if(metrics?.matches('ul,ol')){metrics.classList.add('archive-metrics');metrics.querySelectorAll('li').forEach(item=>{const text=item.textContent,split=text.indexOf('：'),label=split<0?'数据':text.slice(0,split),raw=split<0?text:text.slice(split+1).trim(),numeric=raw.replace(/,/g,'');item.innerHTML=`<span>${esc(label)}</span><strong>${/^\d+$/.test(numeric)?Number(numeric).toLocaleString('zh-CN'):esc(raw)}</strong>`})}
+  const transcriptTitle=headings.find(h=>h.textContent.trim()==='口播逐字稿');
+  if(transcriptTitle){
+    let node=transcriptTitle.nextElementSibling,first=true;
+    while(node&&!node.matches('h2,h3,h4')){
+      if(node.matches('p')){
+        if(first){
+          const source=node.textContent.trim(),standalone=source.match(/^来源：\s*([^。！？]{1,24})$/),inline=source.match(/^(来源：[^。！？]{1,24})\s+/);
+          if(standalone){node.classList.add('archive-source');node.textContent=`来源：${standalone[1]}`;first=false;node=node.nextElementSibling;continue}
+          if(inline){node.insertAdjacentHTML('beforebegin',`<div class="archive-source">${esc(inline[1])}</div>`);node.textContent=source.slice(inline[0].length)}
+        }
+        node.classList.add('archive-transcript');first=false;
+      }
+      node=node.nextElementSibling;
+    }
+  }
+}
+async function openArchive(aid,wid){
+  const dialog=$('archiveDialog'),body=$('archiveBody'),content=$('archiveContent'),toggle=$('archiveTitleToggle'),request=++archiveRequest;
+  dialog.classList.remove('archive-title-expanded');toggle.classList.add('hidden');toggle.setAttribute('aria-expanded','false');toggle.textContent='展开标题';
+  $('archiveTitle').textContent='正在读取…';$('archiveMeta').textContent='';$('archiveUpdated').textContent='';$('archiveProgress').style.width='0';$('archiveObsidian').classList.add('hidden');
+  content.innerHTML='<div class="archive-loading"><span></span><p>正在打开归档笔记</p></div>';
+  if(!dialog.open)dialog.showModal();
+  try{
+    const d=await api(`library/accounts/${encodeURIComponent(aid)}/works/${encodeURIComponent(wid)}/note`);
+    if(request!==archiveRequest||!dialog.open)return;
+    const displayTitle=d.title.split(/\s*#/)[0].trim()||d.title;
+    $('archiveTitle').textContent=displayTitle;$('archiveTitle').title=d.title;$('archiveMeta').innerHTML=`<span>${esc(d.account)}</span><span>${platformName(d.platform)}</span>`;
+    toggle.classList.toggle('hidden',displayTitle.length<=34);
+    $('archiveUpdated').textContent=`笔记更新于 ${d.updated}`;$('archiveObsidian').href='obsidian://open?path='+encodeURIComponent(d.path);$('archiveObsidian').classList.remove('hidden');
+    content.innerHTML=`<div class="project-content-actions"><button type="button" class="primary" data-copy-archive-content data-ui-icon="copy">一键复制文案</button></div>`+renderArchiveMarkdown(d.content);body.scrollTop=0;decorateArchiveDocument(content);
+    content.querySelector('[data-copy-archive-content]')?.addEventListener('click',e=>{
+      const raw=String(d.content||'').replace(/^---\n[\s\S]*?\n---\n?/,'').trim();
+      const m=raw.match(/##\s*口播逐字稿\s*\n+([\s\S]*?)(?:\n##\s|$)/);
+      let copyText=m?m[1].replace(/^来源：[^\n]*\n+/,'').trim():raw;
+      copyText=copyText||d.title||'';
+      copyPlainText(copyText,m?'口播文案':'归档文案');
+      const b=e.currentTarget;b.textContent='✓ 已复制';setTimeout(()=>{if(b.isConnected){b.textContent='一键复制文案';if(window.UI?.refresh)window.UI.refresh();}},1800);
+    });
+    if(window.UI?.refresh)window.UI.refresh();
+  }catch(e){if(request===archiveRequest&&dialog.open){$('archiveTitle').textContent='无法打开归档';content.innerHTML=`<div class="archive-error"><h3>没有读取到笔记</h3><p>${esc(e.message)}</p></div>`}}
+}
+$('archiveDialog').addEventListener('close',()=>archiveRequest++);
+$('archiveDialog').addEventListener('click',e=>{if(e.target===$('archiveDialog'))$('archiveDialog').close()});
+$('archiveTitleToggle').addEventListener('click',e=>{const expanded=$('archiveDialog').classList.toggle('archive-title-expanded');e.currentTarget.setAttribute('aria-expanded',String(expanded));e.currentTarget.textContent=expanded?'收起标题':'展开标题'});
+$('archiveBody').addEventListener('scroll',e=>{const el=e.currentTarget,max=el.scrollHeight-el.clientHeight;$('archiveProgress').style.width=(max?Math.min(100,el.scrollTop/max*100):0)+'%'});
+
+function renderSelection(){const boxes=[...main.querySelectorAll('[data-work]')],header=$('selectPage');if(header){const count=boxes.filter(el=>selected.has(el.dataset.work)).length;header.checked=boxes.length>0&&count===boxes.length;header.indeterminate=count>0&&count<boxes.length}$('selection').classList.toggle('hidden',view!=='detail'||!selected.size);$('selectedCount').textContent=`已选 ${selected.size} 条作品`}
+function setWorkSort(s){workSort=s;page=1;renderWorks().catch(e=>toast(e.message))}
+async function refreshAccount(){try{await api(`library/accounts/${current}/refresh`,'POST',{});await renderWorks()}catch(e){toast(e.message)}}
+async function refreshAllAccounts(){try{const d=await api('library/refresh-all','POST',{});toast(d.count?`已开始刷新 ${d.count} 个账号`:'没有需要刷新的账号');await showAccounts()}catch(e){toast(e.message)}}
+function renderAccountSelection(){const b=$('deleteSelected');if(b)b.disabled=!accountSelected.size}
+async function deleteAccounts(ids){ids=[...new Set(ids.filter(Boolean))];if(!ids.length){toast('请先勾选要删除的账号');return}const names=ids.map(id=>accountList.find(a=>a.id===id)?.name||'未命名');if(!await UI.confirm(`确定删除${ids.length>1?`这 ${ids.length} 个账号`:'「'+names[0]+'」'}？\n\n${ids.length>1?names.map(n=>'· '+n).join('\n')+'\n\n':''}作品缓存会一并移除，已写入知识库的笔记不会删除。`,{title:"删除账号",accept:"确定删除",symbol:"trash"}))return;try{for(const id of ids){await api(`library/accounts/${id}`,'DELETE');accountSelected.delete(id)}toast(ids.length>1?`已删除 ${ids.length} 个账号`:`已删除「${names[0]}」`);await showAccounts()}catch(e){toast(e.message)}}
+async function deleteSelectedAccounts(){await deleteAccounts([...accountSelected])}
+let dyAvatar='',dyResolvedUrl='',dyResolveSeq=0,dyResolveTimer=null,dyNameManual=false;
+function setDyResolveStatus(html='',kind=''){const el=$('dyResolveStatus');if(!el)return;el.className='dy-resolve-status'+(kind?' is-'+kind:'')+(html?'':' hidden');el.innerHTML=html;}
+function isDouyinInputUrl(v){return /https?:\/\/(?:www\.|m\.|v\.)?douyin\.com\/(?:user\/MS4[\w.-]+|[A-Za-z0-9_-]{4,})/i.test(String(v||''));}
+async function resolveDouyinSource(force=false){
+  if($('platform').value!=='douyin')return;
+  const raw=$('source').value.trim();
+  if(!raw){setDyResolveStatus('','');if(force)toast('请先粘贴抖音账号主页链接');return;}
+  if(!isDouyinInputUrl(raw)){
+    if(force)setDyResolveStatus('请粘贴有效的抖音主页链接（如 <code>https://www.douyin.com/user/MS4…</code> 或 <code>https://v.douyin.com/…</code>）','warn');
+    return;
+  }
+  if(!force&&dyResolvedUrl&&raw===dyResolvedUrl&&$('accountName').value.trim())return;
+  const seq=++dyResolveSeq;
+  const btn=$('dyResolveBtn');
+  if(btn)btn.disabled=true;
+  setDyResolveStatus('正在根据主页链接匹配账号名称…','loading');
+  try{
+    const d=await api('library/douyin/resolve','POST',{url:raw});
+    if(seq!==dyResolveSeq||!$('addDialog').open||$('platform').value!=='douyin')return;
+    dyAvatar=d.avatar||'';
+    dyResolvedUrl=d.source||raw;
+    if(d.source)$('source').value=d.source;
+    const currentName=$('accountName').value.trim();
+    if(d.name){
+      if(!dyNameManual||!currentName){$('accountName').value=d.name;}
+      const extra=d.aweme_count!=null?` · ${num(d.aweme_count)} 条作品`:'';
+      const note=dyNameManual&&currentName&&currentName!==d.name?' · 已保留你的自定义备注':'';
+      setDyResolveStatus(`已自动匹配：<strong>${esc(d.name)}</strong>${esc(extra)}${esc(note)}`,'ok');
+    }else{
+      setDyResolveStatus('已识别主页链接，但未读取到昵称，请手动填写账号名称','warn');
+    }
+  }catch(e){
+    if(seq!==dyResolveSeq||!$('addDialog').open)return;
+    const msg=String(e.message||'识别失败');
+    const cookieHint=msg.includes('Cookie')?' <button type="button" class="link-inline" id="dyGotoCookieBtn">前往设置 Cookie</button>':'';
+    setDyResolveStatus(esc(msg)+cookieHint,'warn');
+    $('dyGotoCookieBtn')?.addEventListener('click',()=>{
+      $('addDialog').close();
+      showSettings().then(()=>{const f=$('cookie');if(f){f.scrollIntoView({behavior:'smooth',block:'center'});f.focus();}});
+    });
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+}
+$('dyResolveBtn')?.addEventListener('click',()=>resolveDouyinSource(true));
+$('source')?.addEventListener('paste',()=>setTimeout(()=>resolveDouyinSource(false),40));
+$('source')?.addEventListener('change',()=>resolveDouyinSource(false));
+$('source')?.addEventListener('input',()=>{
+  clearTimeout(dyResolveTimer);
+  const v=$('source').value.trim();
+  if(!v){dyAvatar='';dyResolvedUrl='';setDyResolveStatus('','');return;}
+  if(v!==dyResolvedUrl){dyAvatar='';dyResolvedUrl='';}
+  if(isDouyinInputUrl(v))dyResolveTimer=setTimeout(()=>resolveDouyinSource(false),380);
+});
+$('accountName')?.addEventListener('input',()=>{dyNameManual=$('accountName').value.trim().length>0;});
+function platformChanged(){const isDy=$('platform').value==='douyin';$('dyField').classList.toggle('hidden',!isDy);$('wxField').classList.toggle('hidden',isDy);$('accountName').required=!isDy||!!editId;$('accountName').placeholder=(isDy&&!editId)?'粘贴上方链接后自动匹配，也可填写自定义备注':'你想如何称呼这个账号';remoteId='';$('results').innerHTML='';if(!isDy)setDyResolveStatus('','');}
+function openAdd(id){editId=id||null;const a=accountList.find(x=>x.id===id);$('accountForm').reset();clearTimeout(dyResolveTimer);++dyResolveSeq;dyAvatar=a?.avatar||'';dyResolvedUrl=a?.source||'';dyNameManual=!!a;$('platform').disabled=!!a;$('platform').value=a?.platform||'douyin';platformChanged();$('dialogTitle').textContent=a?'编辑账号':'添加对标账号';$('accountName').value=a?.name||'';$('category').value=a?.category||categoryFilter;$('source').value=a?.source||'';remoteId=a?.remote_id||'';$('dyField').classList.toggle('hidden',$('platform').value!=='douyin');$('wxField').classList.toggle('hidden',!!a||$('platform').value!=='channels');$('initialSyncField')?.classList.toggle('hidden',!!a);$('formError').classList.add('hidden');setDyResolveStatus('','');$('addDialog').showModal()}
+async function searchWx(){try{$('results').textContent='正在搜索…';const d=await api('library/search?q='+encodeURIComponent($('keyword').value));$('results').innerHTML=d.items.length?d.items.map((x,i)=>`<button type="button" data-result="${i}">${esc(x.name)}<br><small>${esc(x.remote_id)}</small></button>`).join(''):'没有结果，请换一个名称。';$('results').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{remoteId=d.items[i].remote_id;$('accountName').value=d.items[i].name;$('results').textContent='已选择：'+d.items[i].name})}catch(e){$('results').textContent=e.message}}
+$('accountForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;const origLabel=b.textContent;b.disabled=true;try{const isEdit=!!editId;const isDy=$('platform').value==='douyin';if(!isEdit&&isDy&&!$('accountName').value.trim())b.textContent='正在识别并保存…';const syncMode=!isEdit?($('initialSync')?.value||'recent'):'none';const d=await api('library/accounts'+(editId?'/'+editId:''),editId?'PATCH':'POST',{platform:$('platform').value,source:$('source').value,remote_id:remoteId,name:$('accountName').value,category:$('category').value,...(dyAvatar?{avatar:dyAvatar}:{})});$('addDialog').close();await loadAccounts();const targetId=editId||d.id;await openAccount(targetId);if(!isEdit&&syncMode!=='none'&&typeof startAccountRefresh==='function'){startAccountRefresh(targetId,syncMode,syncMode==='recent'?2:null);toast('账号已保存，正在后台快速同步最新作品')}else{toast(isEdit?'账号信息已更新':'账号已保存；点击刷新获取作品')}}catch(e){$('formError').textContent=e.message;$('formError').classList.remove('hidden')}finally{b.disabled=false;b.textContent=origLabel}};
+async function analyze(){
+  const b=$('analyzeButton');
+  if(b.disabled)return;
+  const aid=current, ids=[...selected], mode=$('mode').value;
+  if(!ids.length){toast('请先勾选至少 1 条作品');return}
+  if(ids.length>200){toast('每次最多处理 200 条作品，请减少选择');return}
+  b.disabled=true;
+  try{
+    const response=await fetch('/api/library/capabilities',{cache:'no-store'});
+    if(response.status===404 || response.status===405)
+      throw Error('后台仍在运行旧版本，请关闭控制台启动窗口，重新双击「启动视频拆解控制台.bat」，再刷新此页面');
+    if(!response.ok)throw Error('暂时无法检查服务状态，请稍后重试');
+    const capabilities=await response.json();
+    if(!capabilities.analysis_modes?.includes(mode))
+      throw Error('当前后台不支持所选处理方式，请重启控制台并刷新页面后重试');
+    if(!capabilities.project_storage)throw Error('请重启后台以启用项目内保存功能');
+    if(!capabilities.task_queue)throw Error('任务队列尚未加载，请重启控制台并刷新页面后重试');
+    const result=await api(`library/accounts/${aid}/analyze`,'POST',{ids,mode,destination:'project'});
+    if(current===aid){
+      ids.forEach(id=>selected.delete(id));renderSelection();
+      document.querySelectorAll('[data-work]').forEach(el=>el.checked=selected.has(el.dataset.work));
+      if($('selectPage'))$('selectPage').checked=false;
+    }
+    toast(result.duplicate?'这些作品已在队列中，无需重复提交':'已加入处理队列，可以继续选择作品；点击「分析任务」查看进度');
+    refreshJobStatus();
+  }catch(e){toast(e.message)}finally{b.disabled=false}
+}
+async function showJobs(){const leaving=view==='detail'?current:null;if(leaving)await markAccountSeen(leaving);nav('jobs');current=null;await renderJobs()}
+function elapsed(seconds){
+  const n=Math.max(0,Math.floor(seconds||0));
+  return n<60?`${n} 秒`:n<3600?`${Math.floor(n/60)} 分 ${n%60} 秒`:`${Math.floor(n/3600)} 小时 ${Math.floor(n%3600/60)} 分`;
+}
+function jobCard(j){
+  const active=j.status==='running', queued=j.status==='queued';
+  const names={queued:'排队中',running:'处理中',done:'已完成',partial:'部分完成',failed:'失败',cancelled:'已取消',interrupted:'已中断'};
+  const modes={smart:'获取逐字稿并识别带货',transcript:'获取口播逐字稿',video:'获取口播并识别带货',text:'识别发布文案带货'};
+  const modeLabel=j.kind==='pending-smart'?'处理待分析作品':j.kind==='saved-reviews'?'识别已保存带货':(modes[j.mode]||'');
+  const now=Date.now()/1000, end=j.finished_at||now;
+  const percent=typeof j.stage_percent==='number'?Math.max(0,Math.min(100,j.stage_percent)):null;
+  const totalPercent=j.total?Math.round(j.done/j.total*100):0;
+  const stage=j.stage||'正在处理';
+  const controls=[
+    (active||queued)?`<button type="button" onclick="cancelJob('${esc(j.id)}')">取消任务</button>`:'',
+    (j.status==='interrupted'||j.status==='cancelled')?`<button type="button" class="primary" onclick="resumeJob('${esc(j.id)}')">继续未完成任务</button>`:'',
+    (!active&&!queued&&j.errors&&j.errors.length)?`<button type="button" onclick="retryFailedJob('${esc(j.id)}')">重试失败项</button>`:'',
+    (!active&&!queued)?`<button type="button" class="ghost sm job-remove-btn" onclick="deleteJob('${esc(j.id)}','${esc(j.status)}')" title="仅移除此任务记录，不删除已保存内容">移除记录</button>`:'',
+  ].filter(Boolean).join('');
+  const itemStatusLabel={done:'已完成',running:'处理中',queued:'排队中',failed:'失败',cancelled:'已取消',interrupted:'已中断'};
+  const details=Array.isArray(j.items_detail)?j.items_detail:[];
+  const renderDetailRow=it=>{
+    const st=it.status||'queued';
+    const cStatus=it.commerce?.status;
+    const cBadge=cStatus==='suspected'?'<span class="badge badge-commerce">AI 疑似带货</span>':cStatus==='no_signal'?'<span class="badge">未见带货</span>':cStatus==='uncertain'?'<span class="badge">带货待复核</span>':'';
+    const stText=st==='failed'&&it.error?`<span class="job-item-err">${esc(it.error)}</span>`:st==='running'&&it.stage?`<span class="job-item-stage">${esc(it.stage)}</span>`:`<span class="job-item-stage">${itemStatusLabel[st]||esc(st)}</span>`;
+    const readBtn=(it.has_transcript||st==='done')?`<button type="button" class="sm" data-read-account="${esc(j.account_id)}" data-read-work="${esc(it.id)}">查看文案</button>`:'';
+    const revealBtn=it.has_media?`<button type="button" class="sm media-reveal-open" data-reveal-account="${esc(j.account_id)}" data-reveal-work="${esc(it.id)}" title="直接跳转到本地文件夹并定位音视频">定位音视频</button>`:'';
+    const jumpBtn=`<button type="button" class="sm ghost" data-jump-account="${esc(j.account_id)}" data-jump-work="${esc(it.id)}" data-jump-title="${esc(it.title||'')}">定位列表</button>`;
+    return `<div class="job-item-row is-${esc(st)}">
+      <span class="job-item-dot" aria-hidden="true"></span>
+      <div class="job-item-main">
+        <div class="job-item-title" title="${esc(it.title||it.id)}">${esc(it.title||it.id)}</div>
+        <div class="job-item-sub">${stText}${cBadge}${it.has_transcript?'<span class="badge">逐字稿已保存</span>':''}</div>
+      </div>
+      <div class="job-item-actions">${readBtn}${revealBtn}${jumpBtn}</div>
+    </div>`;
+  };
+  let itemsHtml='';
+  if(details.length){
+    const suspectCount=details.filter(x=>x.commerce?.status==='suspected').length;
+    const doneCount=details.filter(x=>x.status==='done').length;
+    const preview=details.slice(0,5), rest=details.slice(5);
+    itemsHtml=`<div class="job-items-panel">
+      <div class="job-items-head"><span>作品明细 · ${doneCount}/${details.length} 完成</span>${suspectCount?`<span class="badge badge-commerce">疑似带货 ${suspectCount} 条</span>`:''}</div>
+      <div class="job-items-list">${preview.map(renderDetailRow).join('')}</div>
+      ${rest.length?`<details class="job-items-more" data-job-more="${esc(j.id||'')}"><summary>展开其余 ${rest.length} 条明细</summary><div class="job-items-list">${rest.map(renderDetailRow).join('')}</div></details>`:''}
+    </div>`;
+  }else if((j.saved||[]).length){
+    itemsHtml=`<div class="job-items-legacy">${j.saved.map((wid,idx)=>`<button class="sm" data-read-account="${esc(j.account_id)}" data-read-work="${esc(wid)}">查看第 ${idx+1} 条文案</button>`).join('')}</div>`;
+  }
+  return `<section class="job ${active?'job-active':''}" data-job-id="${esc(j.id||'')}">
+    <div class="row job-card-head"><button type="button" class="job-account-link" data-jump-account="${esc(j.account_id||'')}" title="跳转到该账号的作品列表"><h2>${esc(j.account)}</h2><span class="job-account-jump">查看列表 ↗</span></button><span class="badge">${j.status==='done'&&j.destination==='project'?'已保存到项目':names[j.status]||esc(j.status)}</span><small>${esc(modeLabel)}</small>${controls?`<div class="actions" style="margin-left:auto">${controls}</div>`:''}</div>
+    <div class="job-meta"><span>已处理 ${j.done} / ${j.total} 条</span><span>已保存 ${j.destination==='project'?(j.saved||[]).length:j.notes.length} 条 · 失败 ${j.errors.length} 条</span><span>${queued?'已排队 '+elapsed(now-j.created_at):j.started_at?'耗时 '+elapsed(end-j.started_at):''}</span></div>
+    <progress class="job-total" max="${j.total||1}" value="${j.done}" aria-label="作品处理进度：${j.done}/${j.total}"></progress>
+    ${queued?`<p class="queue-hint">等待前面的任务完成 · 排队第 ${j.queue_position||1} 批</p>`:''}
+    ${active?`<div class="stage-panel" role="status"><div class="row"><strong>${esc(stage)}</strong><span>${percent===null?'进行中':percent.toFixed(0)+'%'}</span><small>此阶段 ${elapsed(now-(j.stage_started_at||j.started_at||now))}</small></div>
+      <progress class="stage-progress" max="100" ${percent===null?'':`value="${percent}"`} aria-label="${esc(stage)}"></progress>
+      <small>${esc(j.stage_detail||(percent===null?'此阶段未提供百分比，完成后会自动进入下一步。':'下载进度来自视频号助手。'))}</small></div>`:''}
+    ${active&&j.current?`<p class="job-current">当前作品：${esc(j.current)}</p>`:''}
+    ${!details.length?j.errors.map(e=>`<div class="notice">${esc(e.title)}：${esc(e.error)}</div>`).join(''):''}
+    ${itemsHtml}
+    ${j.notes.map(n=>`<a href="obsidian://open?path=${encodeURIComponent(n)}">在 Obsidian 打开：${esc(n.split(/[\\/]/).pop())}</a>`).join('')}
+  </section>`;
+}
+let jobsFilter='all', jobsLastSig='';
+async function renderJobs(){
+  try{
+    const d=await api('library/jobs');if(view!=='jobs')return;
+    const active=d.items.filter(j=>['running','queued'].includes(j.status));
+    const finished=d.items.filter(j=>!['running','queued'].includes(j.status)).reverse();
+    const list=jobsFilter==='active'?active:jobsFilter==='done'?finished:[...active,...finished];
+    const sig=JSON.stringify([jobsFilter,d.items]);
+    if(sig===jobsLastSig && main.querySelector('.jobs-header-shell'))return;
+    const openMore=new Set([...main.querySelectorAll('.job-items-more[open]')].map(el=>el.dataset.jobMore));
+    jobsLastSig=sig;
+    const totalDone=finished.length, totalActive=active.length, completedCount=d.items.filter(j=>j.status==='done').length;
+    main.innerHTML=`<div class="top jobs-header-shell"><div><h1>分析任务</h1><p class="subtitle">点击账号名或作品旁的「定位列表」可直接跳回对标列表。</p></div><div class="actions"><div class="platform-filters" role="group" aria-label="任务筛选"><button type="button" data-jobs-filter="all" class="${jobsFilter==='all'?'primary':''}">全部 (${d.items.length})</button><button type="button" data-jobs-filter="active" class="${jobsFilter==='active'?'primary':''}">进行中 (${totalActive})</button><button type="button" data-jobs-filter="done" class="${jobsFilter==='done'?'primary':''}">已结束 (${totalDone})</button></div><button type="button" id="clearCompletedJobs" onclick="clearCompletedJobs(${completedCount})" ${completedCount?'':'disabled'} title="仅移除已完成任务记录，不会删除已保存的逐字稿、识别结果和音视频">清除已完成${completedCount?` (${completedCount})`:''}</button><button class="primary" onclick="showAccounts()">继续选择作品</button></div></div><small>任务按提交顺序处理；每条作品均可在右侧查看文案、定位音视频或跳回列表。</small>`+
+      (list.length?list.map(jobCard).join(''):`<div class="empty"><h2>${d.items.length?'当前筛选下没有任务':'还没有处理任务'}</h2><p>${d.items.length?'切换上方筛选查看全部记录。':'选择作品后加入队列，即可在这里查看进度。'}</p><button onclick="showAccounts()">选择作品</button></div>`);
+    main.querySelectorAll('[data-jobs-filter]').forEach(btn=>btn.onclick=()=>{jobsFilter=btn.dataset.jobsFilter;jobsLastSig='';renderJobs();});
+    main.querySelectorAll('.job-items-more').forEach(el=>{if(openMore.has(el.dataset.jobMore))el.open=true;});
+  }catch(e){toast(e.message)}
+  finally{if(view==='jobs')poll=setTimeout(renderJobs,2000)}
+}
+async function cancelJob(jid){try{await api(`library/jobs/${encodeURIComponent(jid)}/cancel`,'POST',{});toast('已发送取消指令，未开始的条目将停止处理');renderJobs();refreshJobStatus();}catch(e){toast(e.message)}}
+async function resumeJob(jid){try{const d=await api(`library/jobs/${encodeURIComponent(jid)}/resume`,'POST',{});toast(`已继续未完成任务（共 ${d.count||''} 条）`);renderJobs();refreshJobStatus();}catch(e){toast(e.message)}}
+async function retryFailedJob(jid){try{const d=await api(`library/jobs/${encodeURIComponent(jid)}/retry-failed`,'POST',{});toast(`已重新提交失败条目（共 ${d.count||''} 条）`);renderJobs();refreshJobStatus();}catch(e){toast(e.message)}}
+async function clearCompletedJobs(count=0){const label=count>0?`这 ${count} 条已完成的任务记录`:'所有已完成的任务记录';if(!await UI.confirm(`确定清除${label}？\n\n仅移除任务列表中的记录，已保存的逐字稿、带货识别结果、本地音视频和 Obsidian 笔记都会完整保留。`,{title:'清除已完成任务',accept:'确定清除',symbol:'trash'}))return;try{const d=await api('library/jobs/clear-completed','POST',{});jobsLastSig='';toast(d.count?`已清除 ${d.count} 条已完成任务`:'没有需要清除的已完成任务');renderJobs();refreshJobStatus();}catch(e){toast(e.message)}}
+async function deleteJob(jid,status=''){if(status&&status!=='done'&&!await UI.confirm('确定移除此未完全结束的任务记录？\n\n移除后将无法通过该卡片一键继续或重试，已保存的逐字稿、识别结果和本地音视频仍会保留。',{title:'移除任务记录',accept:'确定移除',symbol:'trash'}))return;try{await api(`library/jobs/${encodeURIComponent(jid)}`,'DELETE');jobsLastSig='';toast('已移除任务记录');renderJobs();refreshJobStatus();}catch(e){toast(e.message)}}
+let jobStatusBusy=false;
+async function refreshJobStatus(){
+  if(jobStatusBusy||document.hidden)return;
+  jobStatusBusy=true;
+  try{
+    const d=await api('library/jobs');
+    const running=d.items.filter(j=>j.status==='running'), queued=d.items.filter(j=>j.status==='queued');
+    const activeCount=running.length+queued.length;
+    const badge=$('navJobsBadge');
+    if(badge){
+      badge.classList.toggle('hidden',!activeCount);
+      badge.textContent=running.length?`${running.length} 处理中`:`${queued.length} 排队`;
+    }
+    const status=$('queueStatus');
+    if(status){
+      status.classList.add('hidden');
+    }
+  }catch(e){const status=$('queueStatus');if(status&&!status.classList.contains('hidden'))status.textContent='进度连接中断，正在重连…'}
+  finally{jobStatusBusy=false}
+}
+setInterval(refreshJobStatus,3000);
+refreshJobStatus();
+async function showSettings(){const leaving=view==='detail'?current:null;if(leaving)await markAccountSeen(leaving);nav('settings');current=null;const [s,c]=await Promise.all([api('library/settings'),api('config')]);main.innerHTML=`<div class="top"><div><h1>连接与设置</h1><p class="subtitle">登录信息与密钥只保存在本机，不在页面回显，不上传云端。</p></div></div><div class="settings"><section><h2>知识库与本地存储</h2><label for="vaultPath">Obsidian 知识库目录</label><input id="vaultPath" value="${esc(s.vault)}" placeholder="例如：D:\\ObsidianVault"><small>笔记保存至「视频拆解库 / 对标账号 / 分类 / 账号」。</small><label for="mediaDir">音视频下载目录（免配置·可选自定义）</label><div class="row"><input id="mediaDir" value="${esc(c.media_dir||'')}" placeholder="默认：${esc(c.effective_media_dir||'')}" style="flex:1"><button type="button" onclick="openFolderKind('media',this)">打开目录</button></div><small>默认自动保存至系统数据目录，开箱即用无需设置；如 C 盘空间紧张可改为例如 <code>D:\\VideoHotMedia</code>（修改微信视频号目录后重启助手生效）。</small></section><section><h2>分析模型</h2><label for="provider">服务商</label><input id="provider" value="${esc(c.provider||'openai')}"><label for="model">模型</label><input id="model" value="${esc(c.model||'')}"><label for="baseUrl">API 地址</label><input id="baseUrl" value="${esc(c.base_url||'')}"><label for="key">API Key</label><input id="key" type="password" placeholder="${c.has_key?'已保存，留空不修改':'填写 API Key'}"><label class="setting-check" for="asrProofreadToggle"><input type="checkbox" id="asrProofreadToggle" ${c.asr_proofread!==false?'checked':''}><span>识别带货时顺带纠正口播同音错别字（保留原话口吻，不改写内容）</span></label><button type="button" onclick="testAnalysisConnection(this)">测试模型连接</button><p id="modelConnectionResult" role="status"></p></section><section><h2>抖音</h2><p>通过浏览器模式（Playwright + 本机 Chrome/Edge）读取主页作品。需要有效的浏览器登录 Cookie。</p><label for="cookie">Cookie</label><textarea id="cookie" rows="3" placeholder="${s.has_cookie?'已保存，留空不修改':'粘贴你自己的抖音登录 Cookie'}"></textarea><small>Cookie 等同登录凭据，请勿分享。首次使用需安装账号采集环境，见集成说明。</small></section><section><h2>视频号</h2><p>打开本项目会自动启动助手。请先登录电脑微信，并在微信里点开「视频号」保持窗口开着。支持获取口播逐字稿或进一步分析；处理时请保持视频号窗口打开。</p><label for="wxApi">助手接口地址</label><input id="wxApi" value="${esc(s.wx_api)}"><label for="wxToken">本地鉴权令牌（助手启用鉴权时填写）</label><input type="password" id="wxToken" placeholder="${s.has_token?'已保存，留空不修改':'可选'}"><button onclick="checkConnection()">检查视频号连接</button><p id="connectionResult"></p></section><button class="primary" onclick="saveSettings(this)">保存设置</button><p style="margin-top:8px"><a href="/legacy" target="_blank" rel="noopener">打开原有单条链接采集与高级设置 ↗</a></p></div>`}
+async function checkConnection(){try{const d=await api('library/connection');const x=d.data||{};$('connectionResult').textContent=x.connected?`连接成功：${x.ready_clients||x.clients||1} 个视频号页面可用，可以搜索账号。`:'助手已启动，但还没有连接视频号页面。请在电脑微信关闭并重新打开视频号。'}catch(e){$('connectionResult').textContent=e.message}}
+async function openFolderKind(kind,b){try{const d=await api('library/open-folder','POST',{kind});toast(d.desktop_isolated?`目录位置：${d.path}`:`已打开目录：${d.path}`)}catch(e){toast(e.message)}}
+async function saveSettings(b){b.disabled=true;try{await api('library/settings','POST',{douyin_cookie:$('cookie').value,wx_api:$('wxApi').value,wx_token:$('wxToken').value});const cfgPayload={provider:$('provider').value,model:$('model').value,base_url:$('baseUrl').value,asr_proofread:Boolean($('asrProofreadToggle')?.checked??true),...($('vaultPath')?.value.trim()?{vault_path:$('vaultPath').value.trim()}:{}),...($('key').value?{api_key:$('key').value}:{})};if($('mediaDir'))cfgPayload.media_dir=$('mediaDir').value.trim();const saved=await api('config','POST',cfgPayload);$('cookie').value='';$('wxToken').value='';$('key').value='';if($('mediaDir')&&saved.effective_media_dir&&!saved.media_dir)$('mediaDir').placeholder='默认：'+saved.effective_media_dir;toast('设置已保存')}catch(e){toast(e.message)}finally{b.disabled=false}}
+async function canLeaveSettings(){const field=$('cookie');return view!=='settings'||!field?.value.trim()||await UI.confirm('抖音 Cookie 还没有保存。离开后，本次输入将被丢弃。',{title:'放弃未保存的输入？',accept:'放弃并离开'})}
+function markCookieDirty(){const status=$('cookieStatus');if(status){status.textContent='尚未保存（点击「保存抖音 Cookie」后生效）';status.classList.add('dirty')}}
+async function saveDouyinCookie(b){const value=$('cookie').value.trim();if(!value){toast('请先粘贴抖音 Cookie');return}b.disabled=true;b.textContent='正在保存…';try{await api('library/settings','POST',{douyin_cookie:value});const s=await api('library/settings');if(!s.has_cookie)throw Error('保存未完成，请重试');$('cookie').value='';$('cookie').placeholder='已保存；如需更新，请粘贴新的 Cookie（出于安全不在页面回显原文）';$('cookieStatus').textContent='已保存到本机（框内留空属正常，不会明文回显）';$('cookieStatus').classList.remove('dirty');const resEl=$('cookieTestResult');if(resEl){resEl.textContent='';resEl.classList.add('hidden');}toast('抖音 Cookie 已保存到本机')}catch(e){toast(e.message)}finally{b.disabled=false;b.textContent='保存抖音 Cookie'}}
+async function testDouyinCookie(b){const raw=$('cookie')?.value.trim()||'';const resEl=$('cookieTestResult');b.disabled=true;b.textContent='正在检测…';if(resEl){resEl.className='cookie-test-result is-loading';resEl.textContent='正在验证抖音 Cookie 是否可用…';}try{const d=await api('library/douyin/test-cookie','POST',raw?{cookie:raw}:{});if(resEl){resEl.className='cookie-test-result is-ok';resEl.textContent=d.msg||'抖音 Cookie 有效';}}catch(e){if(resEl){resEl.className='cookie-test-result is-err';resEl.textContent=e.message||'检测失败，请按下方步骤重新获取 Cookie';}}finally{b.disabled=false;b.textContent='检测 Cookie 是否有效';}}
+function setupCookieSaveUI(){const field=$('cookie');if(!field||$('saveDouyinCookie'))return;const hasSaved=field.placeholder.startsWith('已保存');field.autocomplete='off';field.spellcheck=false;field.placeholder=hasSaved?'已保存；如需更新，请粘贴新的 Cookie（出于安全不在页面回显原文）':'请按下方步骤复制浏览器请求头中的 Cookie 并粘贴到此处';field.addEventListener('input',markCookieDirty);const action=document.createElement('div');action.className='setting-action';action.innerHTML='<button id="saveDouyinCookie" class="primary" type="button">保存抖音 Cookie</button><button id="testDouyinCookie" type="button">检测 Cookie 是否有效</button><p id="cookieStatus" class="setting-status'+(hasSaved?'':' dirty')+'">'+(hasSaved?'已保存到本机（框内留空属正常，不会明文回显）':'尚未保存 · 请按下方步骤获取并粘贴')+'</p>';field.nextElementSibling.textContent='Cookie 等同登录凭据，请勿分享。内容保存后不会在页面回显，若怀疑失效可点「检测 Cookie 是否有效」。';field.nextElementSibling.after(action);const testResult=document.createElement('p');testResult.id='cookieTestResult';testResult.className='cookie-test-result hidden';testResult.setAttribute('role','status');action.after(testResult);const guide=document.createElement('details');guide.id='douyinCookieGuide';guide.className='cookie-guide';guide.open=true;guide.innerHTML='<summary>如何找到并填入抖音 Cookie？（跟着这 4 步操作）</summary><ol><li>在电脑浏览器（Chrome / Edge）打开 <a href="https://www.douyin.com" target="_blank" rel="noopener noreferrer">抖音网页版 douyin.com</a> 并确认已登录账号。</li><li>按 <code>F12</code>（Mac 按 <code>Cmd + Option + I</code>）打开开发者工具，切换到顶部 <strong>网络（Network）</strong> 标签，点击筛选 <strong>Fetch/XHR</strong>。</li><li>按 <code>F5</code> 刷新页面，在列表中任选一条 <code>aweme/v1/web</code> 开头的接口（如 <code>post/</code> 或 <code>profile/</code>）。</li><li>在右侧 <strong>标头（Headers）→ 请求标头（Request Headers）</strong> 找到 <strong><code>Cookie:</code></strong>，右键该行值 → <strong>复制值（Copy value）</strong>，粘贴到上方输入框后点击「保存抖音 Cookie」。</li></ol><small class="cookie-guide-tip">注意：不要在控制台运行 <code>document.cookie</code>，它会漏掉关键登录凭证（HttpOnly Cookie）；必须从 Network 请求标头复制完整 Cookie。</small>';testResult.after(guide);$('saveDouyinCookie').onclick=e=>saveDouyinCookie(e.currentTarget);$('testDouyinCookie').onclick=e=>testDouyinCookie(e.currentTarget);const globalSave=document.querySelector('.settings > button.primary');if(globalSave){globalSave.classList.remove('primary');globalSave.textContent='保存其余设置'}}
+const originalShowSettings=showSettings;showSettings=async function(){await originalShowSettings();setupCookieSaveUI()};
+const originalShowAccounts=showAccounts;showAccounts=async function(){if(!await canLeaveSettings())return;return originalShowAccounts()};
+const originalShowJobs=showJobs;showJobs=async function(){if(!await canLeaveSettings())return;return originalShowJobs()};
+window.addEventListener('beforeunload',e=>{if(view==='settings'&&$('cookie')?.value.trim()){e.preventDefault();e.returnValue=''}});
+window.addEventListener('unhandledrejection',e=>{toast(e.reason?.message||'操作失败，请重试');e.preventDefault()});window.addEventListener('DOMContentLoaded',async()=>{if(location.pathname==='/legacy'){await loadAccounts();await showCollector()}else await showAccounts()});
+</script><script src="/ui/collector.js"></script><script src="/ui/motion.js"></script><script src="/ui/integration.js"></script><script type="module" src="/ui/js/app.js"></script></body></html>

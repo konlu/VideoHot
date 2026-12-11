@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test-and-audit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install core Python dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Run privacy & secret cleanliness audit
+        run: python packaging/audit_clean.py
+
+      - name: Run Python unit tests
+        run: |
+          python webapp/test_accounts.py
+          python webapp/test_phase2_crud_smart.py
+          python webapp/test_intel_and_mcp.py
+          python webapp/test_collector_asr.py
+          python webapp/test_media_store.py
+          python webapp/test_model_config.py
+          python webapp/test_workspace.py
+
+      - name: Run JavaScript syntax & submission tests
+        run: |
+          node --check webapp/integration.js
+          node --check webapp/design.js
+          node --check webapp/js/intel.js
+          node --test webapp/test_submission.cjs

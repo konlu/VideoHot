@@ -1,0 +1,8 @@
+# Desktop client & Windows executable build dependencies
+-r requirements.txt
+pywebview>=5.3
+pystray>=0.19.5
+pillow>=10.4.0
+pyinstaller>=6.10.0
+playwright>=1.48.0
+f2>=0.0.1.7

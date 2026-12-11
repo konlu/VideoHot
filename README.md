@@ -1,0 +1,195 @@
+<div align="center">
+  <img src="webapp/brand.svg" width="84" height="84" alt="VideoHot Logo" />
+  <h1>VideoHot</h1>
+  <p><strong>本地优先的 Windows 原生短视频对标、热点增速雷达、离线口播转写与 Obsidian 知识沉淀工作台</strong></p>
+
+  <p>
+    <a href="https://github.com/konlu/VideoHot/releases/latest">
+      <img src="https://img.shields.io/github/v/release/konlu/VideoHot?style=flat-square&color=FF584C&label=Download" alt="Latest Release" />
+    </a>
+    <a href="https://github.com/konlu/VideoHot/actions/workflows/ci.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/konlu/VideoHot/ci.yml?style=flat-square&label=CI" alt="CI Status" />
+    </a>
+    <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0EA5E9?style=flat-square" alt="Windows x64" />
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="MIT License" />
+    </a>
+  </p>
+
+  <p>
+    <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://github.com/konlu/VideoHot/releases/latest">下载最新版安装包 (.exe)</a>
+  </p>
+</div>
+
+---
+
+## 界面预览
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/01-accounts.png" alt="对标账号工作台" />
+      <br /><sub>对标账号与跨账号全文检索工作台</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/02-radar-dark.png" alt="雷达与发现（深色模式）" />
+      <br /><sub>雷达与发现：24h / 7天起量增速与破圈黑马（深色）</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/03-radar-light.png" alt="雷达与发现（日间模式）" />
+      <br /><sub>原生一体化顶栏 + 日间 / 夜间双主题适配</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/04-collector.png" alt="单条链接批量采集" />
+      <br /><sub>单条链接采集：抖音 / B站 / YouTube 一键提取口播</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 核心特性
+
+- **原生 Windows 桌面客户端**：基于 Edge WebView2（`pywebview`）+ 系统托盘（`pystray`），无浏览器地址栏与控制台黑框；关闭窗口自动最小化到托盘，后台定时巡检与转写队列不中断。
+- **对标账号与分类管理**：支持抖音与微信视频号创作者追踪，提供账号分类增删改合并、批量调整分类、星标置顶、全文检索（发布文案 / 口播逐字稿 / AI 分析）与变现排期画像。
+- **雷达与发现（增速 & 自动盯盘）**：基于本地历史快照对比 24 小时 / 7 天点赞增速与超平时爆发倍数，支持按账号分类筛选、分赛道分组与左侧快速定位条，可开启无人值守定时盯盘。
+- **本地离线口播转写 + AI 带货识别 & 同音错字校对**：
+  - 内置常驻本地离线语音引擎（`@marswave/coli` · SenseVoice Small INT8 + Silero VAD），断网也能转写，无云端转写按量费用。
+  - 支持接入任意 OpenAI 兼容大模型（DeepSeek / OpenAI / 豆包 / 通义千问等），识别带货线索的同时可选对口播同音错别字进行上下文温和纠偏（保留原话口吻、不改写内容）。
+  - 统一抽屉式文案阅读器支持**一键复制文案**与**一键导出 Obsidian Markdown**。
+- **单条链接采集**：直接粘贴抖音、B站、YouTube 分享文案或链接列表，批量下载并提取口播逐字稿，可自定义本地音视频留存目录并一键清理原片释放磁盘。
+- **数据完全本地化与隔离**：安装版用户数据库、设置、Cookie、缓存独立存放在 `%APPDATA%\VideoHot\`，便携版存放在同级 `data/` 目录；软件覆盖升级不丢数据，不上传任何账号信息与密钥到云端。
+- **内置本地 MCP Server**：通过 `mcp_server.py` 将本地对标库、逐字稿与起量雷达暴露给 Claude Code / Cursor / Antigravity 等 AI Agent 直接检索分析。
+
+---
+
+## 快速开始（Windows 用户直接下载 `.exe`）
+
+前往 **[GitHub Releases](https://github.com/konlu/VideoHot/releases/latest)** 下载最新版本：
+
+1. **安装版（推荐）**：下载单个 `VideoHot-vX.Y.Z-Setup.exe`
+   - 双击一路「下一步」安装，自动创建桌面快捷方式（免管理员权限，支持正规卸载与新版覆盖升级）。
+   - 已内置 Python 桌面端、Node.js、FFmpeg 与 `local-asr` 运行环境，无需自己配置开发环境。
+2. **绿色便携版**：下载 `VideoHot-vX.Y.Z-Portable-win64.zip`
+   - 解压后双击 `VideoHot.exe` 即可运行，数据独立保存在同级 `data/` 文件夹。
+
+### 首次使用按需配置（全部在软件内「连接与设置」完成）
+
+| 功能 | 是否内置 / 获取方式 | 说明 |
+| --- | --- | --- |
+| 桌面端 / Node / FFmpeg / 本地 ASR 框架 | **已内置于安装包** | 打开即用，无需手工安装 |
+| 离线语音模型（SenseVoice + VAD，约 230 MB） | 软件内一键自动补齐 | 首次在「连接与设置」点击补齐或转写时自动下载到本地，之后永久离线运行 |
+| 抖音主页同步 | 软件内填写你的抖音 Cookie | 仅保存在本机 SQLite，不回显、不上传 |
+| 微信视频号同步 | 搭配本地微信 PC 端 + 第三方视频号助手 | 登录微信并打开「视频号」窗口即可连接 |
+| AI 带货识别 & 同音错字校对 | 软件内填写任意 OpenAI 兼容 API Key | 不配 Key 也可正常使用全部本地转写与雷达功能 |
+
+---
+
+## 接入 AI Agent（本地 MCP Server）
+
+可将 `mcp_server.py` 配入 Claude Desktop / Cursor / Claude Code 等支持 stdio MCP 的客户端，让 AI 直接查询你的本地对标作品、爆款开头与起量雷达：
+
+```json
+{
+  "mcpServers": {
+    "videohot": {
+      "command": "python",
+      "args": ["<path-to-repo>/mcp_server.py"]
+    }
+  }
+}
+```
+
+---
+
+## 开发者指南：源码运行与打包
+
+### 1. 环境准备与源码启动
+
+要求：Windows 10/11 (x64)、Python 3.11+、Node.js 20+、FFmpeg。
+
+```powershell
+git clone https://github.com/konlu/VideoHot.git
+cd VideoHot
+
+pip install -r requirements-desktop.txt
+python desktop_app.py
+```
+
+如需以传统浏览器模式或纯后端服务启动：
+
+```powershell
+python desktop_app.py --browser
+# 或直接启动 Flask 服务
+python webapp/server.py
+```
+
+### 2. 运行测试与隐私干净度审计
+
+```powershell
+# 提交前检查仓库内是否存在密钥、Cookie、个人路径或数据库残留
+python packaging/audit_clean.py
+
+# 运行核心单元与前端测试
+python webapp/test_accounts.py
+python webapp/test_phase2_crud_smart.py
+python webapp/test_intel_and_mcp.py
+python webapp/test_collector_asr.py
+node --test webapp/test_submission.cjs
+```
+
+### 3. 本地打包桌面端与安装器
+
+```powershell
+# 标准构建（输出 dist\VideoHot\VideoHot.exe、Portable ZIP，若本机已装 Inno Setup 6 则同步生成 Setup.exe）
+.\packaging\build_exe.ps1
+
+# 如需将本机 ~/.coli/models 离线语音模型一并打进包
+.\packaging\build_exe.ps1 -IncludeModels
+```
+
+### 4. GitHub Actions 自动发版
+
+推送 `v*` 标签即可触发 `.github/workflows/release.yml`，自动在 `windows-latest` 上完成审计、测试、打包并发布 `Setup.exe`、`Portable-win64.zip` 与 `SHA256SUMS.txt` 到 GitHub Releases：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+---
+
+## 项目目录结构
+
+```text
+VideoHot/
+├── desktop_app.py              # Windows 原生 WebView2 + 系统托盘桌面入口
+├── main.py                     # 单条链接采集 CLI 入口
+├── vca_batch.py                # 批量提取处理核心
+├── mcp_server.py               # 本地 MCP Server（供 AI Agent 调用）
+├── setup_env.py                # 命令行一键环境检测与补齐脚本
+├── webapp/                     # 本地后端 API、SQLite 存储、雷达调度与前端界面
+│   ├── server.py               # Flask 服务与 SSE 采集流
+│   ├── accounts.py             # 对标账号库、分类管理、作品同步与分析队列
+│   ├── analytics.py            # 历史快照增速与破圈黑马算法
+│   ├── radar_scheduler.py      # 后台无人值守定时盯盘调度器
+│   ├── local_asr.py            # 本地离线语音转写（SenseVoice + Silero VAD）
+│   ├── commerce_ai.py          # AI 带货线索识别与上下文同音错字校对
+│   ├── media_store.py          # 本地音视频留存目录管理与一键清理
+│   ├── workspace.html / .css   # 桌面一体化工作台界面（深/浅双主题）
+│   └── js/                     # 模块化前端逻辑（雷达、采集、体检等）
+├── scripts/                    # 平台抓取、字幕解析与转写辅助脚本
+├── tools/local-asr/            # 本地离线 ASR CLI 依赖声明
+├── packaging/                  # PyInstaller 打包配置、Inno Setup 脚本与隐私审计工具
+├── docs/images/                # README 展示截图
+└── .github/workflows/          # GitHub Actions 持续集成与自动发版工作流
+```
+
+---
+
+## 开源协议与免责声明
+
+- 本项目基于 **[MIT License](LICENSE)** 开源；第三方依赖与组件许可说明见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+- 本工具仅供创作者进行个人内容研究、学习与知识整理，请遵守各内容平台的使用条款与相关法律法规。
