@@ -187,8 +187,8 @@ function sortOptions(value) {
 function railControls(name, label) {
   return `<div class="rail-resize" data-rail-resize="${name}" role="separator" tabindex="0" aria-label="调节${label}宽度" aria-orientation="vertical"></div><button type="button" class="rail-toggle" data-rail-toggle="${name}" aria-label="收起${label}">‹</button>`;
 }
-const railDefaults = {navigation:204, accounts:280};
-const railMinimum = {navigation:160, accounts:210};
+const railDefaults = {navigation:196, accounts:256};
+const railMinimum = {navigation:160, accounts:204};
 let railState = {};
 try {railState=JSON.parse(localStorage.getItem('research-rails')||'{}')||{};} catch {}
 function saveRails(){try{localStorage.setItem('research-rails',JSON.stringify(railState));}catch{}}
@@ -197,9 +197,13 @@ if (railState.accounts != null && Number(railState.accounts) < railMinimum.accou
   saveRails();
 }
 function railLimit(name){
-  if(name==='navigation')return Math.max(railMinimum.navigation,Math.min(360,innerWidth-440));
+  if(name==='navigation'){
+    const narrowCap = innerWidth < 1180 ? Math.max(railMinimum.navigation, Math.round(innerWidth * 0.19)) : 320;
+    return Math.max(railMinimum.navigation, Math.min(narrowCap, innerWidth - 440));
+  }
   const navigationSpace=railState.navigationClosed?24:railWidth('navigation');
-  return Math.max(railMinimum.accounts,Math.min(520,innerWidth-navigationSpace-340));
+  const narrowCap = innerWidth < 1180 ? Math.max(railMinimum.accounts, Math.round(innerWidth * 0.25)) : 460;
+  return Math.max(railMinimum.accounts, Math.min(narrowCap, innerWidth - navigationSpace - 380));
 }
 function railWidth(name,value=railState[name]??railDefaults[name]){
   return Math.max(railMinimum[name],Math.min(railLimit(name),Number(value)||railMinimum[name]));

@@ -34,6 +34,7 @@ jobs:
           python webapp/test_media_store.py
           python webapp/test_model_config.py
           python webapp/test_updater.py
+          python webapp/test_window_geometry.py
           python webapp/test_workspace.py
 
       - name: Run JavaScript syntax & submission tests

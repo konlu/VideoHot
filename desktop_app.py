@@ -198,18 +198,163 @@ def _open_folder(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
-def _initial_window_size(default_w: int = 1200, default_h: int = 760) -> tuple[int, int]:
-    """Use crisp 1200x760 default, clamped to the primary monitor working area."""
+def _enable_per_monitor_dpi() -> None:
+    """Ensure Windows returns consistent physical pixels and real DPI scaling."""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+        return
+    except Exception:
+        pass
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        pass
+
+
+class _MONITORINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+    ]
+
+
+def _primary_work_area_and_scale() -> tuple[int, int, int, int, float]:
+    """Return (left, top, width, height, dpi_scale) of the primary monitor work area."""
     if sys.platform.startswith("win"):
+        _enable_per_monitor_dpi()
+        scale = 1.0
+        try:
+            dpi = int(ctypes.windll.user32.GetDpiForSystem())
+            if dpi >= 72:
+                scale = dpi / 96.0
+        except Exception:
+            pass
         try:
             rect = wintypes.RECT()
             if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
-                work_w = max(960, int(rect.right - rect.left) - 48)
-                work_h = max(640, int(rect.bottom - rect.top) - 48)
-                return min(default_w, work_w), min(default_h, work_h)
+                w = max(800, int(rect.right - rect.left))
+                h = max(600, int(rect.bottom - rect.top))
+                return int(rect.left), int(rect.top), w, h, scale
         except Exception:
             pass
-    return default_w, default_h
+        return 0, 0, 1920, 1040, scale
+    return 0, 0, 1600, 960, 1.0
+
+
+def _all_monitor_work_areas() -> list[tuple[int, int, int, int]]:
+    """Return list of (left, top, right, bottom) work areas for all connected monitors."""
+    if not sys.platform.startswith("win"):
+        return []
+    areas: list[tuple[int, int, int, int]] = []
+    try:
+        MonitorEnumProc = ctypes.WINFUNCTYPE(
+            wintypes.BOOL,
+            wintypes.HMONITOR,
+            wintypes.HDC,
+            ctypes.POINTER(wintypes.RECT),
+            wintypes.LPARAM,
+        )
+
+        def _cb(hmon, hdc, lprect, lparam):
+            info = _MONITORINFO()
+            info.cbSize = ctypes.sizeof(_MONITORINFO)
+            if ctypes.windll.user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+                r = info.rcWork
+                areas.append((int(r.left), int(r.top), int(r.right), int(r.bottom)))
+            return True
+
+        ctypes.windll.user32.EnumDisplayMonitors(0, 0, MonitorEnumProc(_cb), 0)
+    except Exception:
+        pass
+    return areas
+
+
+def _resolve_window_geometry(
+    saved: dict | None,
+    primary: tuple[int, int, int, int, float],
+    monitors: list[tuple[int, int, int, int]] | None = None,
+) -> dict:
+    """Compute DPI-aware startup bounds (80% centered on large screens, auto-maximized on laptops)."""
+    p_left, p_top, p_w, p_h, scale = primary
+    scale = max(1.0, float(scale or 1.0))
+    min_w = min(p_w, max(860, int(round(900 * scale))))
+    min_h = min(p_h, max(580, int(round(600 * scale))))
+    mon_list = monitors if monitors else [(p_left, p_top, p_left + p_w, p_top + p_h)]
+
+    if isinstance(saved, dict):
+        try:
+            sw = int(saved.get("width") or 0)
+            sh = int(saved.get("height") or 0)
+            sx = int(saved.get("x")) if saved.get("x") is not None else None
+            sy = int(saved.get("y")) if saved.get("y") is not None else None
+            smax = bool(saved.get("maximized", False))
+            if sw >= 400 and sh >= 300 and sx is not None and sy is not None:
+                # Verify saved bounds intersect at least one connected monitor cleanly
+                matched = None
+                for ml, mt, mr, mb in mon_list:
+                    ow = min(sx + sw, mr) - max(sx, ml)
+                    oh = min(sy + sh, mb) - max(sy, mt)
+                    if ow >= 200 and oh >= 120:
+                        matched = (ml, mt, mr, mb)
+                        break
+                if matched is not None:
+                    ml, mt, mr, mb = matched
+                    mw, mh = mr - ml, mb - mt
+                    w = max(min(min_w, mw), min(sw, mw))
+                    h = max(min(min_h, mh), min(sh, mh))
+                    x = max(ml, min(sx, mr - w))
+                    y = max(mt, min(sy, mb - h))
+                    return {
+                        "x": x, "y": y, "width": w, "height": h,
+                        "min_width": min_w, "min_height": min_h,
+                        "maximized": smax,
+                    }
+        except Exception:
+            pass
+
+    logical_w = p_w / scale
+    logical_h = p_h / scale
+    if logical_w <= 1380 or logical_h <= 800:
+        w = max(min_w, min(p_w - 24, int(round(p_w * 0.90))))
+        h = max(min_h, min(p_h - 24, int(round(p_h * 0.88))))
+        maximized = True
+    else:
+        target_lw = max(1280, min(1440, int(round(logical_w * 0.80))))
+        target_lh = max(800, min(900, int(round(logical_h * 0.82))))
+        w = max(min_w, min(p_w - 40, int(round(target_lw * scale))))
+        h = max(min_h, min(p_h - 40, int(round(target_lh * scale))))
+        maximized = False
+
+    x = p_left + max(0, (p_w - w) // 2)
+    y = p_top + max(0, (p_h - h) // 2)
+    return {
+        "x": x, "y": y, "width": w, "height": h,
+        "min_width": min_w, "min_height": min_h,
+        "maximized": maximized,
+    }
+
+
+def _load_window_state(path: Path) -> dict | None:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _save_window_state(path: Path, payload: dict) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
 
 
 def _launch_edge_app_fallback(url: str) -> bool:
@@ -522,13 +667,60 @@ def main() -> int:
             webview.settings["ALLOW_DOWNLOADS"] = True
 
             window_api = _DesktopWindowApi(state, shutdown_all)
-            init_w, init_h = _initial_window_size()
+            win_state_path = app_paths.data_dir() / "window-state.json"
+            geom = _resolve_window_geometry(
+                _load_window_state(win_state_path),
+                _primary_work_area_and_scale(),
+                _all_monitor_work_areas(),
+            )
+            save_lock = threading.Lock()
+            save_timer = {"t": None}
+
+            def _capture_and_save_bounds():
+                win_obj = state.get("window")
+                if win_obj is None:
+                    return
+                try:
+                    native = getattr(win_obj, "native", None)
+                    if native is not None and sys.platform.startswith("win"):
+                        def _read():
+                            import System.Windows.Forms as WinForms
+                            is_max = native.WindowState == WinForms.FormWindowState.Maximized
+                            is_min = native.WindowState == WinForms.FormWindowState.Minimized
+                            if is_min:
+                                return None
+                            rect = native.RestoreBounds if is_max else native.Bounds
+                            return {
+                                "x": int(rect.X),
+                                "y": int(rect.Y),
+                                "width": int(rect.Width),
+                                "height": int(rect.Height),
+                                "maximized": bool(is_max),
+                            }
+                        snap = window_api._invoke_sync(_read)
+                        if isinstance(snap, dict) and snap.get("width", 0) >= 400 and snap.get("height", 0) >= 300:
+                            _save_window_state(win_state_path, snap)
+                except Exception:
+                    pass
+
+            def _schedule_save_bounds(*_args):
+                with save_lock:
+                    old = save_timer["t"]
+                    if old is not None:
+                        old.cancel()
+                    t = threading.Timer(0.45, _capture_and_save_bounds)
+                    t.daemon = True
+                    save_timer["t"] = t
+                    t.start()
+
             win = webview.create_window(
                 APP_DISPLAY_NAME,
                 base_url,
-                width=init_w,
-                height=init_h,
-                min_size=(960, 640),
+                x=geom["x"],
+                y=geom["y"],
+                width=geom["width"],
+                height=geom["height"],
+                min_size=(geom["min_width"], geom["min_height"]),
                 frameless=True,
                 easy_drag=False,
                 shadow=True,
@@ -544,6 +736,8 @@ def main() -> int:
                     try:
                         window_api._sync_maximized_bounds(native)
                         _set_win11_corners(native.Handle.ToInt32(), True)
+                        if geom["maximized"]:
+                            window_api.toggle_maximize()
                     except Exception:
                         pass
 
@@ -558,6 +752,7 @@ def main() -> int:
                     win.evaluate_js("window.__vcaDesktopState && window.__vcaDesktopState({maximized:true})")
                 except Exception:
                     pass
+                _schedule_save_bounds()
 
             def on_restored():
                 native = getattr(win, "native", None)
@@ -570,8 +765,10 @@ def main() -> int:
                     win.evaluate_js("window.__vcaDesktopState && window.__vcaDesktopState({maximized:false})")
                 except Exception:
                     pass
+                _schedule_save_bounds()
 
             def on_closing():
+                _capture_and_save_bounds()
                 if not state["quitting"] and tray_ready:
                     try:
                         win.hide()
@@ -581,6 +778,8 @@ def main() -> int:
                 return True
 
             win.events.shown += on_shown
+            win.events.resized += _schedule_save_bounds
+            win.events.moved += _schedule_save_bounds
             win.events.maximized += on_maximized
             win.events.restored += on_restored
             win.events.closing += on_closing
