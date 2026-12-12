@@ -269,12 +269,15 @@ class AccountTests(unittest.TestCase):
             started.assert_called()
 
     def test_wx_503_asks_to_open_channels_page(self):
+        import inspect
+        self.assertGreaterEqual(inspect.signature(accounts.ensure_wx_helper).parameters['wait'].default, 30)
         response=SimpleNamespace(status_code=503)
         response.json=lambda:{'code':1,'message':'no client'}
         with patch.object(accounts,'ensure_wx_helper') as started,patch.object(accounts.requests,'get',return_value=response):
             with self.assertRaises(ValueError) as err:
                 accounts.wx('/api/channels/contact/search')
-        self.assertIn('点一次「视频号」',str(err.exception))
+        self.assertIn('「视频号」',str(err.exception))
+        self.assertIn('刷新',str(err.exception))
         started.assert_not_called()
 
     def test_analysis_writes_real_note(self):

@@ -14,6 +14,6 @@ VideoHot integrates or invokes the following open-source projects. All rights be
 | FFmpeg | Audio extraction (16kHz mono WAV) | LGPL / GPL | https://ffmpeg.org/ |
 | Node.js | Runtime for local offline ASR worker | MIT | https://nodejs.org/ |
 | @marswave/coli & sherpa-onnx-node | Offline SenseVoice + Silero VAD speech recognition | Apache-2.0 / MIT | https://github.com/k2-fsa/sherpa-onnx |
-| wx_channel (optional helper) | Local WeChat Channels helper | MIT / See upstream repo | https://github.com/ltaoo/wx_channels_download |
+| wx_channel v5.7.9 (bundled helper) | Local WeChat Channels helper | MIT | https://github.com/nobiyou/wx_channel |
 
 > Note: No personal user credentials, cookies, API keys, or proprietary datasets are bundled in this repository or its official releases.

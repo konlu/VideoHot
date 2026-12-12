@@ -22,6 +22,7 @@ param(
     [switch]$SkipTests,
     [switch]$IncludeModels,
     [string]$WxChannelZip = "",
+    [string]$WxChannelLicense = "",
     [string]$Version = ""
 )
 
@@ -132,13 +133,17 @@ if (Get-Command npm -ErrorAction SilentlyContinue) {
 # 5d. Optional: bundle SenseVoice + Silero VAD models (~230 MB)
 if ($IncludeModels) {
     $SrcModels = Join-Path $env:USERPROFILE ".coli\models"
-    if (Test-Path $SrcModels) {
-        $DstModels = Join-Path $RuntimeDir "models"
-        Copy-Item $SrcModels $DstModels -Recurse -Force
-        Write-Host "  Bundled offline SenseVoice/VAD models from $SrcModels"
-    } else {
-        Write-Warning "  -IncludeModels requested, but $SrcModels was not found."
+    if (-not (Test-Path $SrcModels)) {
+        throw "-IncludeModels requested, but $SrcModels was not found."
     }
+    $DstModels = Join-Path $RuntimeDir "models"
+    Copy-Item $SrcModels $DstModels -Recurse -Force
+    $HasSv = Get-ChildItem $DstModels -Recurse -Filter "model.int8.onnx" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $HasVad = Test-Path (Join-Path $DstModels "silero_vad.onnx")
+    if (-not $HasSv -or -not $HasVad) {
+        throw "-IncludeModels bundle is incomplete in $DstModels (missing model.int8.onnx or silero_vad.onnx)."
+    }
+    Write-Host "  Bundled offline SenseVoice/VAD models from $SrcModels"
 }
 
 # 5e. Optional: bundle clean wx_channel.exe from release zip
@@ -146,6 +151,9 @@ if ($WxChannelZip -and (Test-Path $WxChannelZip)) {
     $WxDst = Join-Path $RuntimeDir "wx_channel"
     New-Item -ItemType Directory -Path $WxDst -Force | Out-Null
     Invoke-Py @("-c", "import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])", $WxChannelZip, $WxDst)
+    if ($WxChannelLicense -and (Test-Path $WxChannelLicense)) {
+        Copy-Item $WxChannelLicense (Join-Path $WxDst "LICENSE") -Force
+    }
     Write-Host "  Bundled wx_channel from $WxChannelZip"
 }
 

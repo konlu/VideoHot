@@ -74,10 +74,62 @@ jobs:
             choco install innosetup -y --no-progress
           }
 
+      - name: Download WeChat Channels helper (wx_channel)
+        shell: pwsh
+        run: |
+          $ver = "v5.7.9"
+          $zip = "$env:TEMP\wx_channel_$ver.zip"
+          $lic = "$env:TEMP\wx_channel_LICENSE"
+          Invoke-WebRequest -Uri "https://github.com/nobiyou/wx_channel/releases/download/$ver/wx_channel_$ver.zip" -OutFile $zip
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/nobiyou/wx_channel/$ver/LICENSE" -OutFile $lic
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "6ef7d9b08a4606b578d608c6b2f2678161ec322f740a671529ce67c68d2d9f86") {
+            throw "wx_channel $ver SHA256 mismatch: $hash"
+          }
+          echo "WX_CHANNEL_ZIP=$zip" >> $env:GITHUB_ENV
+          echo "WX_CHANNEL_LICENSE=$lic" >> $env:GITHUB_ENV
+
+      - name: Download offline ASR models (SenseVoice INT8 + Silero VAD)
+        shell: pwsh
+        run: |
+          $modelsDir = Join-Path $env:USERPROFILE ".coli\models"
+          New-Item -ItemType Directory -Path $modelsDir -Force | Out-Null
+          $tar = "$env:TEMP\sensevoice.tar.bz2"
+          $vad = Join-Path $modelsDir "silero_vad.onnx"
+          $svUrls = @(
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
+            "https://files.colaos.ai/coli/models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2"
+          )
+          $ok = $false
+          foreach ($u in $svUrls) {
+            try { Invoke-WebRequest -Uri $u -OutFile $tar; $ok = $true; break } catch { Write-Warning "SenseVoice download failed from $u : $_" }
+          }
+          if (-not $ok) { throw "Failed to download SenseVoice INT8 model" }
+          python -c "import sys, tarfile; tarfile.open(sys.argv[1], 'r:bz2').extractall(sys.argv[2])" $tar $modelsDir
+          $vadUrls = @(
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+            "https://files.colaos.ai/coli/models/silero_vad.onnx"
+          )
+          $ok = $false
+          foreach ($u in $vadUrls) {
+            try { Invoke-WebRequest -Uri $u -OutFile $vad; $ok = $true; break } catch { Write-Warning "Silero VAD download failed from $u : $_" }
+          }
+          if (-not $ok) { throw "Failed to download Silero VAD model" }
+          $modelOnnx = Join-Path $modelsDir "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17\model.int8.onnx"
+          $hModel = (Get-FileHash $modelOnnx -Algorithm SHA256).Hash.ToLower()
+          if ($hModel -ne "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51") {
+            throw "SenseVoice model.int8.onnx SHA256 mismatch: $hModel"
+          }
+          $hVad = (Get-FileHash $vad -Algorithm SHA256).Hash.ToLower()
+          if ($hVad -ne "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6") {
+            throw "Silero VAD SHA256 mismatch: $hVad"
+          }
+          Write-Host "Verified bundled ASR models in $modelsDir"
+
       - name: Build native Windows client, Portable ZIP, and Setup.exe
         shell: pwsh
         run: |
-          .\packaging\build_exe.ps1 -Python python -Version "${{ steps.ver.outputs.version }}"
+          .\packaging\build_exe.ps1 -Python python -Version "${{ steps.ver.outputs.version }}" -IncludeModels -WxChannelZip "$env:WX_CHANNEL_ZIP" -WxChannelLicense "$env:WX_CHANNEL_LICENSE"
 
       - name: Generate SHA256 checksums
         shell: pwsh
