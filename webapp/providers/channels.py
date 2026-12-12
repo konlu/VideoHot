@@ -119,14 +119,14 @@ class ChannelsProvider(PlatformProvider):
                     'label': '微信视频号助手',
                     'status': 'warn',
                     'summary': '助手已启动，视频号窗口已关闭或休眠',
-                    'hint': '请在电脑微信中刷新（F5）或重新点开「视频号」并保持窗口开启后自动恢复连接',
+                    'hint': '请在电脑微信中关闭视频号窗口后重新点开「视频号」，并保持窗口开启后自动恢复连接',
                 }
             return {
                 'key': 'channels',
                 'label': '微信视频号助手',
                 'status': 'warn',
                 'summary': '助手已启动，等待电脑微信打开视频号窗口',
-                'hint': '请在电脑微信里点开「视频号」并保持开启；如已打开请点左上角刷新（F5）或关闭重开',
+                'hint': '请在电脑微信里点开「视频号」并保持开启；如已打开，请关闭视频号窗口后重新打开',
             }
         except Exception:
             return {

@@ -277,7 +277,8 @@ class AccountTests(unittest.TestCase):
             with self.assertRaises(ValueError) as err:
                 accounts.wx('/api/channels/contact/search')
         self.assertIn('「视频号」',str(err.exception))
-        self.assertIn('刷新',str(err.exception))
+        self.assertIn('关闭视频号窗口后重新打开',str(err.exception))
+        self.assertNotIn('F5',str(err.exception))
         started.assert_not_called()
 
     def test_analysis_writes_real_note(self):
