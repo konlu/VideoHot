@@ -3,5 +3,5 @@
 APP_NAME = "VideoHot"
 APP_DISPLAY_NAME = "VideoHot"
 APP_SLUG = "videohot"
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 GITHUB_REPO = "konlu/VideoHot"

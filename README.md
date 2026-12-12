@@ -89,12 +89,24 @@
 
 ## 接入 AI Agent（本地 MCP Server）
 
-可将 `mcp_server.py` 配入 Claude Desktop / Cursor / Claude Code 等支持 stdio MCP 的客户端，让 AI 直接查询你的本地对标作品、爆款开头与起量雷达：
+支持在 Claude Desktop / Cursor / Claude Code / Antigravity 等 MCP 客户端中直接查询本地对标库、逐字稿与起量雷达。打开软件「连接与设置 → 本地 MCP Server」可**一键复制**当前环境可直接运行的配置：
 
+- **Windows 安装版 / 便携版（无需安装 Python）**：直接由 `VideoHot.exe --mcp` 提供 stdio 服务：
 ```json
 {
   "mcpServers": {
-    "videohot": {
+    "video-copy-analyzer": {
+      "command": "C:\\Users\\<YourName>\\AppData\\Local\\Programs\\VideoHot\\VideoHot.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+- **源码运行模式**：
+```json
+{
+  "mcpServers": {
+    "video-copy-analyzer": {
       "command": "python",
       "args": ["<path-to-repo>/mcp_server.py"]
     }

@@ -90,6 +90,20 @@ if "--douyin-worker" in sys.argv:
     raise SystemExit(_run_douyin_worker())
 
 
+def _run_mcp_worker() -> int:
+    """Headless MCP stdio server entry point for frozen builds (`VideoHot.exe --mcp`)."""
+    import app_paths as _app_paths
+
+    _app_paths.inject_bundled_path()
+    import mcp_server
+
+    return int(mcp_server.main() or 0)
+
+
+if "--mcp" in sys.argv:
+    raise SystemExit(_run_mcp_worker())
+
+
 import app_paths  # noqa: E402
 app_paths.inject_bundled_path()
 

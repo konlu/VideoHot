@@ -2094,18 +2094,36 @@ def register(app, load_config, notes, llm, vca):
 
     @api.get('/api/mcp/config')
     def get_mcp_config():
-        mcp_script = str((HERE.parent / 'mcp_server.py').resolve())
-        py_exec = sys.executable
-        mcp_entry = {
-            'command': py_exec,
-            'args': [mcp_script],
-            'env': {'VCA_DB': str(DB.resolve())},
-        }
+        db_path = str(DB.resolve())
+        if app_paths.is_frozen():
+            exe_path = str(Path(sys.executable).resolve())
+            mcp_entry = {
+                'command': exe_path,
+                'args': ['--mcp'],
+                'env': {
+                    'VCA_DATA_DIR': str(app_paths.data_dir().resolve()),
+                    'VCA_DB': db_path,
+                },
+            }
+            script_path = exe_path
+            py_exec = exe_path
+        else:
+            mcp_script = str((HERE.parent / 'mcp_server.py').resolve())
+            py_exec = sys.executable
+            mcp_entry = {
+                'command': py_exec,
+                'args': [mcp_script],
+                'env': {'VCA_DB': db_path},
+            }
+            script_path = mcp_script
         return jsonify(
             ok=True,
-            script_path=mcp_script,
+            frozen=app_paths.is_frozen(),
+            command=mcp_entry['command'],
+            args=mcp_entry['args'],
+            script_path=script_path,
             python_path=py_exec,
-            db_path=str(DB.resolve()),
+            db_path=db_path,
             claude_cursor_json=json.dumps({'mcpServers': {'video-copy-analyzer': mcp_entry}}, ensure_ascii=False, indent=2),
             tools=[
                 {'name': 'list_accounts', 'desc': '查看本地对标账号库（支持平台/分类/星标筛选）'},

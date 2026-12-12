@@ -300,6 +300,29 @@ class IntelAndMcpTests(unittest.TestCase):
         self.assertEqual(summary['accounts'], 1)
         self.assertEqual(summary['works'], 4)
 
+        # Resource templates list + dynamic URI reads
+        tpl_res = mcp_server.handle_rpc_request({'jsonrpc': '2.0', 'id': 5, 'method': 'resources/templates/list', 'params': {}})
+        self.assertNotIn('error', tpl_res)
+        tpl_uris = [t['uriTemplate'] for t in tpl_res['result']['resourceTemplates']]
+        self.assertIn('vca://accounts/{account_id}/profile', tpl_uris)
+        self.assertIn('vca://accounts/{account_id}/works/{work_id}', tpl_uris)
+
+        prof_read = mcp_server.handle_rpc_request({
+            'jsonrpc': '2.0', 'id': 6, 'method': 'resources/read',
+            'params': {'uri': 'vca://accounts/acc1/profile'},
+        })
+        self.assertNotIn('error', prof_read)
+        prof_data = json.loads(prof_read['result']['contents'][0]['text'])
+        self.assertEqual(prof_data['overview']['total_works'], 4)
+
+        work_read = mcp_server.handle_rpc_request({
+            'jsonrpc': '2.0', 'id': 7, 'method': 'resources/read',
+            'params': {'uri': 'vca://accounts/acc1/works/w4'},
+        })
+        self.assertNotIn('error', work_read)
+        work_data = json.loads(work_read['result']['contents'][0]['text'])
+        self.assertEqual(work_data['work']['id'], 'w4')
+
         # Real subprocess stdio newline-delimited JSON-RPC round-trip
         env = {**os.environ, 'VCA_DB': str(self.db_path)}
         proc = subprocess.Popen(
@@ -309,21 +332,36 @@ class IntelAndMcpTests(unittest.TestCase):
         )
         req_lines = (
             json.dumps({'jsonrpc': '2.0', 'id': 10, 'method': 'initialize', 'params': {}}) + '\n' +
-            json.dumps({'jsonrpc': '2.0', 'id': 11, 'method': 'tools/call', 'params': {'name': 'list_accounts', 'arguments': {}}}) + '\n'
+            json.dumps({'jsonrpc': '2.0', 'id': 11, 'method': 'tools/call', 'params': {'name': 'list_accounts', 'arguments': {}}}) + '\n' +
+            json.dumps({'jsonrpc': '2.0', 'id': 12, 'method': 'resources/templates/list', 'params': {}}) + '\n'
         ).encode('utf-8')
         out, err = proc.communicate(req_lines, timeout=15)
         self.assertEqual(proc.returncode, 0, msg=err.decode('utf-8', errors='replace'))
         lines = [json.loads(line) for line in out.decode('utf-8').splitlines() if line.strip()]
-        self.assertEqual(len(lines), 2)
+        self.assertEqual(len(lines), 3)
         acc_payload = json.loads(lines[1]['result']['content'][0]['text'])
         self.assertEqual(acc_payload['count'], 1)
         self.assertEqual(acc_payload['accounts'][0]['name'], '测试故事号')
+        self.assertEqual(len(lines[2]['result']['resourceTemplates']), 2)
 
-        # /api/mcp/config endpoint
+        # /api/mcp/config endpoint (source mode & frozen Windows EXE mode)
         cfg_res = self.client.get('/api/mcp/config').get_json()
         self.assertTrue(cfg_res['ok'])
         self.assertIn('mcpServers', cfg_res['claude_cursor_json'])
         self.assertEqual(len(cfg_res['tools']), 9)
+        self.assertFalse(cfg_res['frozen'])
+        self.assertTrue(cfg_res['args'][0].endswith('mcp_server.py'))
+
+        with mock.patch.object(accounts.app_paths, 'is_frozen', return_value=True):
+            frozen_cfg = self.client.get('/api/mcp/config').get_json()
+            self.assertTrue(frozen_cfg['ok'])
+            self.assertTrue(frozen_cfg['frozen'])
+            self.assertEqual(frozen_cfg['args'], ['--mcp'])
+            parsed_cfg = json.loads(frozen_cfg['claude_cursor_json'])
+            entry = parsed_cfg['mcpServers']['video-copy-analyzer']
+            self.assertEqual(entry['args'], ['--mcp'])
+            self.assertIn('VCA_DB', entry['env'])
+            self.assertIn('VCA_DATA_DIR', entry['env'])
 
 
 if __name__ == '__main__':

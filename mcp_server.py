@@ -8,10 +8,12 @@ and scheduled radar status directly to AI Agents (Claude Code, Cursor, Codex, An
 Zero external MCP SDK required — speaks standard JSON-RPC 2.0 over stdio
 (auto-detects both newline-delimited JSON and LSP Content-Length framing).
 """
+import ctypes
 import json
 import os
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent
 WEBAPP = ROOT / 'webapp'
@@ -29,6 +31,7 @@ SERVER_INFO = {
     'version': '2.1.0',
 }
 PROTOCOL_VERSION = '2024-11-05'
+SUPPORTED_PROTOCOL_VERSIONS = {'2024-11-05', '2025-03-26', '2025-06-18'}
 
 TOOLS = [
     {
@@ -160,6 +163,21 @@ RESOURCES = [
         'uri': 'vca://radar/rising',
         'name': '24h Velocity & Breakout Radar',
         'description': '最近 24 小时正在起量与高爆发黑马作品 TOP 20',
+        'mimeType': 'application/json',
+    },
+]
+
+RESOURCE_TEMPLATES = [
+    {
+        'uriTemplate': 'vca://accounts/{account_id}/profile',
+        'name': 'Account Monetization & Schedule Profile',
+        'description': '按账号 ID 读取 30 天变现率、推品词、发布间隔与黄金发布时段画像',
+        'mimeType': 'application/json',
+    },
+    {
+        'uriTemplate': 'vca://accounts/{account_id}/works/{work_id}',
+        'name': 'Work Detail & Transcript',
+        'description': '按账号 ID 与作品 ID 读取完整口播逐字稿、AI 带货判断、挂车证据与历史快照',
         'mimeType': 'application/json',
     },
 ]
@@ -392,6 +410,13 @@ def read_resource(uri: str) -> dict:
     if uri == 'vca://radar/rising':
         with accounts.connect() as db:
             return analytics.velocity_radar(db, window_hours=24, limit=20)
+    if uri.startswith('vca://accounts/'):
+        rest = uri[len('vca://accounts/'):].strip('/')
+        parts = [unquote(seg) for seg in rest.split('/')]
+        if len(parts) == 2 and parts[1] == 'profile' and parts[0]:
+            return dispatch_tool('get_account_profile', {'account_id': parts[0]})
+        if len(parts) == 3 and parts[1] == 'works' and parts[0] and parts[2]:
+            return dispatch_tool('get_work_detail', {'account_id': parts[0], 'work_id': parts[2]})
     raise ValueError(f'Unknown resource URI: {uri}')
 
 
@@ -412,8 +437,10 @@ def handle_rpc_request(msg: dict) -> dict | None:
 
     try:
         if method == 'initialize':
+            client_proto = str(params.get('protocolVersion') or '').strip()
+            negotiated = client_proto if client_proto in SUPPORTED_PROTOCOL_VERSIONS else PROTOCOL_VERSION
             return ok({
-                'protocolVersion': PROTOCOL_VERSION,
+                'protocolVersion': negotiated,
                 'capabilities': {'tools': {'listChanged': False}, 'resources': {'listChanged': False}},
                 'serverInfo': SERVER_INFO,
             })
@@ -437,6 +464,8 @@ def handle_rpc_request(msg: dict) -> dict | None:
                 })
         if method == 'resources/list':
             return ok({'resources': RESOURCES})
+        if method == 'resources/templates/list':
+            return ok({'resourceTemplates': RESOURCE_TEMPLATES})
         if method == 'resources/read':
             uri = str(params.get('uri') or '')
             data = read_resource(uri)
@@ -482,9 +511,41 @@ def _write_message(stream, payload: dict, mode: str) -> None:
     stream.flush()
 
 
+def _open_stdio_streams():
+    """Return binary (stdin, stdout) streams, recovering inherited Win32 pipe handles in GUI builds."""
+    stdin = getattr(sys.stdin, 'buffer', None)
+    stdout = getattr(sys.stdout, 'buffer', None)
+    if sys.platform.startswith('win'):
+        import msvcrt
+
+        invalid_handles = {0, -1, 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF}
+        if stdin is None:
+            h_in = ctypes.windll.kernel32.GetStdHandle(-10)  # STD_INPUT_HANDLE
+            if h_in not in invalid_handles:
+                fd_in = msvcrt.open_osfhandle(h_in, os.O_RDONLY | os.O_BINARY)
+                stdin = os.fdopen(fd_in, 'rb', buffering=0)
+        else:
+            try:
+                msvcrt.setmode(stdin.fileno(), os.O_BINARY)
+            except Exception:
+                pass
+        if stdout is None:
+            h_out = ctypes.windll.kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+            if h_out not in invalid_handles:
+                fd_out = msvcrt.open_osfhandle(h_out, os.O_WRONLY | os.O_BINARY)
+                stdout = os.fdopen(fd_out, 'wb', buffering=0)
+        else:
+            try:
+                msvcrt.setmode(stdout.fileno(), os.O_BINARY)
+            except Exception:
+                pass
+    if stdin is None or stdout is None:
+        raise RuntimeError('MCP stdio pipes are unavailable in current process')
+    return stdin, stdout
+
+
 def main() -> int:
-    stdin = sys.stdin.buffer
-    stdout = sys.stdout.buffer
+    stdin, stdout = _open_stdio_streams()
     while True:
         try:
             msg, mode = _read_message(stdin)
