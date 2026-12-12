@@ -1,4 +1,5 @@
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -47,6 +48,45 @@ class CollectorASRTests(unittest.TestCase):
             self.assertEqual(label, '本地 SenseVoice（coli）')
             self.assertEqual(lines, 2)
             self.assertEqual(notes.read_srt_text(srt), '第一段第二段')
+
+    def _download_with_fake_ytdlp(self, frozen, platform='bilibili', node=None):
+        seen = {}
+
+        def fake_run(cmd, **kwargs):
+            seen['cmd'] = cmd
+            seen['kwargs'] = kwargs
+            (folder / 'video.mp4').write_bytes(b'x')
+            return subprocess.CompletedProcess(cmd, 0, stdout='done\n')
+
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            with patch.object(vca_batch.sys, 'frozen', frozen, create=True), \
+                    patch.object(vca_batch.shutil, 'which', return_value=node), \
+                    patch.object(vca_batch.subprocess, 'run', side_effect=fake_run):
+                path, _ = vca_batch.download('https://example.com/v', platform, folder)
+            self.assertEqual(path, folder / 'video.mp4')
+        return seen
+
+    def test_frozen_build_runs_ytdlp_through_worker_flag(self):
+        seen = self._download_with_fake_ytdlp(frozen=True)
+        self.assertEqual(seen['cmd'][:2], [vca_batch.sys.executable, '--yt-dlp-worker'])
+        self.assertNotIn('-m', seen['cmd'][:3])
+        self.assertIn('--no-playlist', seen['cmd'])
+        # Windowed builds have no console; the worker must get real pipes.
+        self.assertEqual(seen['kwargs'].get('stdout'), subprocess.PIPE)
+
+    def test_source_mode_runs_ytdlp_as_module(self):
+        seen = self._download_with_fake_ytdlp(frozen=False)
+        self.assertEqual(seen['cmd'][:3], [vca_batch.sys.executable, '-m', 'yt_dlp'])
+
+    def test_youtube_solves_js_challenges_with_node(self):
+        seen = self._download_with_fake_ytdlp(frozen=True, platform='youtube', node=r'C:\rt\node\node.exe')
+        i = seen['cmd'].index('--js-runtimes')
+        self.assertEqual(seen['cmd'][i + 1], r'node:C:\rt\node\node.exe')
+
+    def test_bilibili_does_not_need_js_runtime(self):
+        seen = self._download_with_fake_ytdlp(frozen=False, node=r'C:\rt\node\node.exe')
+        self.assertNotIn('--js-runtimes', seen['cmd'])
 
     def test_collector_ui_says_local_coli(self):
         script = server.app.test_client().get('/ui/collector.js').text

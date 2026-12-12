@@ -7,8 +7,9 @@
 - Minimizes cleanly to the Windows system tray (via pystray) so radar/ASR jobs
   keep running in the background.
 - Single-instance guard brings the existing window to front instead of colliding.
-- Supports `--douyin-worker` sub-mode so frozen PyInstaller builds can run Douyin
-  sync without a separate Python environment.
+- Supports `--douyin-worker` / `--yt-dlp-worker` sub-modes so frozen PyInstaller
+  builds can run Douyin sync and Bilibili/YouTube downloads without a separate
+  Python environment.
 """
 from __future__ import annotations
 
@@ -88,6 +89,26 @@ def _run_douyin_worker() -> int:
 
 if "--douyin-worker" in sys.argv:
     raise SystemExit(_run_douyin_worker())
+
+
+def _run_ytdlp_worker() -> int:
+    """yt-dlp CLI entry point used by vca_batch in frozen builds (Bilibili / YouTube)."""
+    import app_paths as _app_paths
+
+    _app_paths.inject_bundled_path()
+    import yt_dlp
+
+    args = sys.argv[sys.argv.index("--yt-dlp-worker") + 1:]
+    try:
+        yt_dlp.main(args)
+    except SystemExit as exc:
+        code = exc.code
+        return code if isinstance(code, int) else (0 if code is None else 1)
+    return 0
+
+
+if "--yt-dlp-worker" in sys.argv:
+    raise SystemExit(_run_ytdlp_worker())
 
 
 def _run_mcp_worker() -> int:

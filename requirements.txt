@@ -1,7 +1,7 @@
 # Core web workbench & downloader dependencies
 flask>=3.0.0
 requests>=2.31.0
-yt-dlp>=2024.10.0
+yt-dlp[default]>=2026.12.6
 pysrt>=1.1.2
 python-dotenv>=1.0.0
 

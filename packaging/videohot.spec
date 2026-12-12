@@ -26,7 +26,7 @@ datas = [
 if ICON.is_file():
     datas.append((str(ICON), "packaging"))
 
-for pkg in ("webview", "pythonnet", "clr_loader", "f2", "playwright"):
+for pkg in ("webview", "pythonnet", "clr_loader", "f2", "playwright", "yt_dlp_ejs"):
     try:
         datas += collect_data_files(pkg)
     except Exception:
@@ -72,7 +72,7 @@ hiddenimports = [
     "pysrt",
 ]
 
-for pkg in ("yt_dlp", "f2", "playwright", "clr_loader", "pythonnet"):
+for pkg in ("yt_dlp", "yt_dlp_ejs", "f2", "playwright", "clr_loader", "pythonnet"):
     try:
         hiddenimports += collect_submodules(pkg)
     except Exception:

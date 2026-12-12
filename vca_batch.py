@@ -168,14 +168,26 @@ def download(url: str, platform: str, folder: Path) -> tuple:
         return (video_path if ok and video_path.exists() else None), title
     elif platform in ("bilibili", "youtube"):
         out_tmpl = str(folder / "video.%(ext)s")
+        # 打包版的 sys.executable 是 VideoHot.exe，不认 `-m`，需走 desktop_app 的 worker 入口
+        runner = ["--yt-dlp-worker"] if getattr(sys, "frozen", False) else ["-m", "yt_dlp"]
         cmd = [
-            sys.executable, "-m", "yt_dlp",
+            sys.executable, *runner,
+            "--encoding", "utf-8",
             "-f", "bestvideo[height<=1080]+bestaudio/best[height<=1080]",
             "--merge-output-format", "mp4",
+            "--no-playlist",
             "--write-info-json",
             "-o", out_tmpl, url,
         ]
-        r = subprocess.run(cmd)
+        # YouTube 需要 JS 运行时解 n/sig 挑战，否则视频流返回 403；yt-dlp 默认只认 deno
+        node = shutil.which("node")
+        if platform == "youtube" and node:
+            cmd[1 + len(runner):1 + len(runner)] = ["--js-runtimes", f"node:{node}"]
+        # 无控制台的打包版没有可继承的 stdout，必须显式给管道
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           encoding="utf-8", errors="replace")
+        for line in (r.stdout or "").splitlines()[-15:]:
+            print(f"   {line}")
         # 从 yt-dlp 的 info.json 里读标题（读完即删，保持目录干净）
         title = ""
         info_file = folder / "video.info.json"
