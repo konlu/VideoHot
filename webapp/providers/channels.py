@@ -3,6 +3,7 @@ import ctypes
 from ctypes import wintypes
 import random
 import socket
+import subprocess
 import sys
 import time
 from urllib.parse import urlparse
@@ -14,7 +15,17 @@ _WECHAT_EXE_NAMES = frozenset({'wechat.exe', 'weixin.exe', 'wechatappex.exe'})
 
 
 def is_wechat_running():
-    """Fast, zero-subprocess check for whether desktop WeChat is running on Windows."""
+    """Fast check for whether desktop WeChat is running on Windows or macOS."""
+    if sys.platform == 'darwin':
+        try:
+            res = subprocess.run(
+                ['/usr/bin/pgrep', '-x', 'WeChat'],
+                capture_output=True,
+                timeout=1.0,
+            )
+            return res.returncode == 0
+        except Exception:
+            return None
     if not sys.platform.startswith('win'):
         return None
     try:
@@ -138,7 +149,26 @@ def probe_channels_status(cfg: dict, *, timeout: float = 0.8) -> dict:
 
     if not _is_local_port_open(wx_api, timeout=0.2):
         finder = native_finder_status()
-        if wechat_running is False:
+        if sys.platform == 'darwin':
+            cert_trusted = False
+            try:
+                import wx_helper_macos
+                cert_trusted = wx_helper_macos.is_cert_trusted_macos()
+            except Exception:
+                cert_trusted = False
+            if not cert_trusted:
+                summary = '尚未安装视频号助手根证书'
+                hint = '请在「连接与设置」先点击「安装并信任根证书」，再启动视频号助手'
+                message = hint
+            elif wechat_running is False:
+                summary = '未检测到电脑微信运行'
+                hint = '请先打开 Mac 微信并点开「视频号」，再点击「启动视频号助手」'
+                message = '未检测到电脑微信运行；请先打开 Mac 微信并点开「视频号」窗口'
+            else:
+                summary = '视频号助手未启动'
+                hint = '请在「连接与设置」点击「启动视频号助手」或「检查视频号连接」，并保持微信「视频号」窗口开启'
+                message = '视频号助手尚未启动；请点击「启动视频号助手」并在微信中打开「视频号」窗口'
+        elif wechat_running is False:
             summary = '未检测到电脑微信运行'
             hint = '请先打开电脑微信并点开「视频号」，开启后将自动连接'
             message = '未检测到电脑微信运行；请先打开电脑微信并点开「视频号」窗口'
@@ -218,7 +248,7 @@ def probe_channels_status(cfg: dict, *, timeout: float = 0.8) -> dict:
             'hint': '',
             'connection_message': message,
         }
-    elif injection.get('started') is False:
+    elif sys.platform == 'win32' and injection.get('started') is False:
         message = '助手缺少运行权限，请重新启动项目并确认 Windows 授权提示'
         health_item = {
             'key': 'channels',
@@ -226,6 +256,16 @@ def probe_channels_status(cfg: dict, *, timeout: float = 0.8) -> dict:
             'status': 'warn',
             'summary': '助手缺少运行权限',
             'hint': '请重启应用并在 Windows 系统授权提示中点击「是」',
+            'connection_message': message,
+        }
+    elif sys.platform == 'darwin' and injection.get('cert_trusted') is False:
+        message = '视频号助手已启动，但根证书尚未在系统钥匙串受信任；请先点击「安装并信任根证书」，再重开微信「视频号」窗口'
+        health_item = {
+            'key': 'channels',
+            'label': '微信视频号助手',
+            'status': 'warn',
+            'summary': '根证书尚未信任',
+            'hint': '请点击「安装并信任根证书」，完成后关闭并重新打开微信「视频号」窗口',
             'connection_message': message,
         }
     elif finder:

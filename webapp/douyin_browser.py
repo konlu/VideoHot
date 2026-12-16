@@ -170,7 +170,7 @@ class DouyinBrowserSession:
         try:
             from playwright.async_api import async_playwright
         except ImportError as exc:
-            raise ValueError('抖音采集环境缺少 Playwright，请重新运行 webapp/setup_accounts.ps1') from exc
+            raise ValueError('抖音采集环境缺少 Playwright，请通过「连接与设置」安装同步组件') from exc
         cookies = parse_cookie_header(self.raw_cookie)
         if not cookies:
             raise ValueError('需要有效的抖音登录 Cookie')

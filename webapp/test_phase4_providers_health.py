@@ -101,7 +101,8 @@ class PhaseFourTests(unittest.TestCase):
         from providers.channels import probe_channels_status
 
         # 1) Closed port + WeChat not running: fast non-blocking return
-        with mock.patch('providers.channels._is_local_port_open', return_value=False), \
+        with mock.patch('providers.channels.sys.platform', 'win32'), \
+             mock.patch('providers.channels._is_local_port_open', return_value=False), \
              mock.patch('providers.channels.is_wechat_running', return_value=False):
             t0 = time.monotonic()
             res = probe_channels_status({'wx_api': 'http://127.0.0.1:2026'}, timeout=0.5)
@@ -112,6 +113,13 @@ class PhaseFourTests(unittest.TestCase):
             self.assertEqual(res['health_item']['status'], 'warn')
             self.assertIn('未检测到电脑微信运行', res['health_item']['summary'])
             self.assertEqual(res['health_item']['connection_message'], res['message'])
+
+        with mock.patch('providers.channels.sys.platform', 'darwin'), \
+             mock.patch('providers.channels._is_local_port_open', return_value=False), \
+             mock.patch('wx_helper_macos.is_cert_trusted_macos', return_value=False):
+            res = probe_channels_status({})
+            self.assertFalse(res['listening'])
+            self.assertIn('根证书', res['message'])
 
         # 2) Live WeChat Channels page: top health_item & bottom message stay in lockstep
         fake_resp = mock.Mock()

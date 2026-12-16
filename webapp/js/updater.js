@@ -36,6 +36,7 @@ function fmtDate(iso) {
 function modeLabel(mode) {
   if (mode === 'installer') return 'Windows 安装版（支持一键自动升级）';
   if (mode === 'portable') return 'Windows 绿色便携版（校验后自动定位压缩包）';
+  if (mode === 'macos') return 'macOS 桌面版（下载后手动替换应用）';
   return '源码开发运行模式';
 }
 
@@ -135,6 +136,8 @@ function renderDialog() {
   let primaryAction = 'download';
   if (mode === 'portable') {
     primaryLabel = '下载并校验便携包';
+  } else if (mode === 'macos') {
+    primaryLabel = '下载并校验 macOS 版';
   } else if (mode === 'source') {
     primaryLabel = '前往 GitHub 下载';
     primaryAction = 'open';
@@ -143,7 +146,7 @@ function renderDialog() {
   else if (st.state === 'verifying') primaryLabel = '正在校验 SHA256…';
   else if (st.state === 'installing') primaryLabel = '正在启动安装程序…';
   else if (st.state === 'ready') {
-    primaryLabel = mode === 'portable' ? '在文件夹中定位' : '立即安装并重启';
+    primaryLabel = mode === 'portable' || mode === 'macos' ? '在文件夹中定位' : '立即安装并重启';
     primaryAction = 'install';
   } else if (st.state === 'error') {
     primaryLabel = '重试更新';
@@ -165,7 +168,7 @@ function renderDialog() {
           ${sizeLabel ? `<span class="update-meta-chip">${escapeHtml(sizeLabel)}</span>` : ''}
           ${pubDate ? `<span class="update-meta-chip">${escapeHtml(pubDate)}</span>` : ''}
         </div>
-        <p class="update-hero-sub">${escapeHtml(mode === 'installer' ? '将在后台下载安装包、自动核对 SHA256SUMS.txt，完成后自动覆盖升级并保留全部本机数据。' : mode === 'portable' ? '将下载并校验最新便携版压缩包，完成后在文件管理器中定位。' : '检测到 GitHub Releases 已发布新版本。')}</p>
+        <p class="update-hero-sub">${escapeHtml(mode === 'installer' ? '将在后台下载安装包、自动核对 SHA256SUMS.txt，完成后自动覆盖升级并保留全部本机数据。' : mode === 'macos' ? '下载并校验后会打开 Finder。请退出 VideoHot，解压后替换原应用。' : mode === 'portable' ? '将下载并校验最新便携版压缩包，完成后在文件管理器中定位。' : '检测到 GitHub Releases 已发布新版本。')}</p>
       </div>
     </div>
 

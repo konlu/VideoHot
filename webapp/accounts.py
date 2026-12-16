@@ -179,7 +179,38 @@ def _ensure_wx_runtime_config(exe: Path) -> Path:
     return cfg_path
 
 
+def _wx_helper_ports():
+    cfg = settings()
+    api_port = urlparse(cfg['wx_api']).port or 2026
+    dl_port = urlparse(cfg['wx_download']).port or 2025
+    return dl_port, api_port, cfg.get('wx_token', '')
+
+
+def stop_wx_helper():
+    """Stop the built-in macOS Channels helper and restore system proxy settings."""
+    if sys.platform == 'darwin':
+        try:
+            import wx_helper_macos
+            return wx_helper_macos.stop_helper()
+        except Exception as exc:
+            return {'ok': False, 'error': str(exc)}
+    return {'ok': True}
+
+
 def _popen_wx_helper():
+    if sys.platform == 'darwin':
+        try:
+            import wx_helper_macos
+            proxy_port, api_port, token = _wx_helper_ports()
+            res = wx_helper_macos.start_helper(
+                proxy_port=proxy_port,
+                api_port=api_port,
+                token=token,
+                enable_system_proxy=True,
+            )
+            return bool(res.get('ok'))
+        except Exception:
+            return False
     exe = WX_HELPER if WX_HELPER.exists() else app_paths.resolve_wx_helper()
     if not exe.exists():
         return False
@@ -205,9 +236,18 @@ def is_wx_helper_starting() -> bool:
 def trigger_wx_helper_async(*, force: bool = False, only_if_wechat_running: bool = False, cooldown: float = 60.0) -> bool:
     """Start wx_channel in a non-blocking daemon thread with cooldown protection."""
     global _WX_AUTO_START_AT, _WX_STARTING
-    exe = WX_HELPER if WX_HELPER.exists() else app_paths.resolve_wx_helper()
-    if not exe.exists():
-        return False
+    if sys.platform == 'darwin':
+        if not force:
+            try:
+                import wx_helper_macos
+                if not wx_helper_macos.is_cert_trusted_macos():
+                    return False
+            except Exception:
+                return False
+    else:
+        exe = WX_HELPER if WX_HELPER.exists() else app_paths.resolve_wx_helper()
+        if not exe.exists():
+            return False
     if only_if_wechat_running:
         from providers.channels import is_wechat_running
         if is_wechat_running() is not True:
@@ -240,6 +280,8 @@ def trigger_wx_helper_async(*, force: bool = False, only_if_wechat_running: bool
 def ensure_wx_helper(wait=30):
     with HELPER_LOCK:
         if wx_helper_listening():
+            if sys.platform == 'darwin':
+                return True
             try:
                 cfg = settings()
                 status = requests.get(local_url(cfg['wx_api']) + '/api/channels/status',
@@ -895,9 +937,60 @@ def register(app, load_config, notes, llm, vca):
     @api.get('/api/library/settings')
     def get_settings():
         cfg = settings()
+        wx_helper = None
+        if sys.platform == 'darwin':
+            try:
+                import wx_helper_macos
+                proxy_port, api_port, _ = _wx_helper_ports()
+                wx_helper = wx_helper_macos.get_helper_status(proxy_port, api_port)
+            except Exception:
+                wx_helper = None
         return jsonify(wx_api=cfg['wx_api'], wx_download=cfg['wx_download'],
+                       is_mac=sys.platform == 'darwin',
+                       wx_manual_start=False,
+                       wx_helper=wx_helper,
                        has_cookie=bool(cfg.get('douyin_cookie')), has_token=bool(cfg.get('wx_token')),
                        vault=str(notes.VAULT), jobs=list(JOBS.values()))
+
+    @api.get('/api/library/wx-helper/status')
+    def wx_helper_status():
+        from providers.channels import is_wechat_running
+        if sys.platform != 'darwin':
+            return jsonify(ok=True, data={'platform': sys.platform, 'running': wx_helper_listening(), 'wechat_running': is_wechat_running()})
+        import wx_helper_macos
+        proxy_port, api_port, _ = _wx_helper_ports()
+        data = wx_helper_macos.get_helper_status(proxy_port, api_port)
+        data['wechat_running'] = is_wechat_running()
+        return jsonify(ok=True, data=data)
+
+    @api.post('/api/library/wx-helper/install-cert')
+    def wx_helper_install_cert():
+        if sys.platform != 'darwin':
+            return jsonify(ok=False, error='仅 macOS 需要通过此入口安装根证书'), 400
+        import wx_helper_macos
+        res = wx_helper_macos.install_cert_macos()
+        status_code = 200 if res.get('ok') else 400
+        return jsonify(**res), status_code
+
+    @api.post('/api/library/wx-helper/start')
+    def wx_helper_start():
+        if sys.platform != 'darwin':
+            ok = ensure_wx_helper(wait=15)
+            return jsonify(ok=ok, running=ok)
+        import wx_helper_macos
+        body = request.get_json(silent=True) or {}
+        enable_sys = bool(body.get('enable_system_proxy', True))
+        proxy_port, api_port, token = _wx_helper_ports()
+        st = wx_helper_macos.get_helper_status(proxy_port, api_port)
+        if st.get('running') and bool(st.get('proxy_enabled')) != enable_sys:
+            wx_helper_macos.stop_helper()
+        res = wx_helper_macos.start_helper(proxy_port=proxy_port, api_port=api_port, token=token, enable_system_proxy=enable_sys)
+        return jsonify(**res), (200 if res.get('ok') else 500)
+
+    @api.post('/api/library/wx-helper/stop')
+    def wx_helper_stop():
+        res = stop_wx_helper()
+        return jsonify(**res)
 
     @api.post('/api/library/settings')
     def save_settings():

@@ -1,4 +1,6 @@
 """Douyin PlatformProvider backed by F2 isolated runtime and low-bitrate stream probing."""
+import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 from .base import PlatformProvider
@@ -10,12 +12,11 @@ class DouyinProvider(PlatformProvider):
 
     @staticmethod
     def runtime_path() -> Path:
-        import sys
-        if getattr(sys, 'frozen', False):
+        if getattr(sys, 'frozen', False) or (find_spec('f2') and find_spec('playwright')):
             return Path(sys.executable)
         root = Path(__file__).resolve().parents[2]
         win = root / '.venv-accounts' / 'Scripts' / 'python.exe'
-        if win.exists():
+        if sys.platform == 'win32' and win.exists():
             return win
         return root / '.venv-accounts' / 'bin' / 'python'
 
@@ -39,7 +40,7 @@ class DouyinProvider(PlatformProvider):
                 'label': '抖音主页同步',
                 'status': 'warn',
                 'summary': '尚未安装抖音主页同步组件（.venv-accounts）',
-                'hint': '点击右侧一键安装，或运行 webapp/setup_accounts.ps1 后即可同步抖音主页',
+                'hint': '点击右侧一键安装，或在当前 Python 环境中安装 f2 和 playwright',
                 'has_runtime': False,
                 'has_cookie': has_cookie,
             }

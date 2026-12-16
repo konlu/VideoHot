@@ -50,6 +50,10 @@ webapp/.cookie-snapshot/
 webapp/transcript-cache/
 webapp/media-temp/
 webapp/downloaded-media/
+webapp/wx-downloads/
+webapp/wx-helper-ca/
+wx-helper-ca/
+wx-helper-proxy-state.json
 webapp/logs/
 logs/
 video-library/

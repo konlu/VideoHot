@@ -10,10 +10,8 @@ Design:
   * Executable directory is `Path(sys.executable).resolve().parent` (`EXE_DIR`).
   * Portable mode: if `VCA_DATA_DIR` is unset and `(EXE_DIR / 'portable.flag')`
     or `(EXE_DIR / 'data')` exists, user data lives in `EXE_DIR / 'data'`.
-  * Installed mode: user data lives in `%APPDATA%\\VideoHot` (Windows)
-    or `~/.local/share/videohot` (POSIX) so installing into
-    `C:\\Program Files` works without admin write permissions and upgrades never
-    overwrite user databases, cookies, or config.
+  * Installed mode: user data lives in `%APPDATA%\\VideoHot` (Windows),
+    `~/Library/Application Support/VideoHot` (macOS), or the XDG data directory.
 """
 from __future__ import annotations
 
@@ -47,7 +45,7 @@ def webapp_dir() -> Path:
 
 
 def is_portable_mode() -> bool:
-    if not is_frozen():
+    if not is_frozen() or sys.platform == "darwin":
         return False
     ed = exe_dir()
     return (ed / "portable.flag").is_file() or (ed / "data").is_dir()
@@ -201,11 +199,16 @@ def inject_bundled_path() -> None:
                 s = str(sub)
                 if s not in extra:
                     extra.append(s)
-    if not extra:
+    if not extra and sys.platform != "darwin":
         return
     current = os.environ.get("PATH", "")
     parts = [p for p in current.split(os.pathsep) if p]
     merged = [p for p in extra if p not in parts] + parts
+    if sys.platform == "darwin":
+        # Finder does not source the user's shell configuration.
+        for prefix in ("/opt/homebrew/bin", "/usr/local/bin"):
+            if prefix not in merged:
+                merged.append(prefix)
     os.environ["PATH"] = os.pathsep.join(merged)
     if "VCA_ASR_MODELS_DIR" not in os.environ:
         models = resolve_models_dir()

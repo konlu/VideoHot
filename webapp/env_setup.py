@@ -12,7 +12,10 @@ import subprocess
 import sys
 import threading
 import time
+from importlib.util import find_spec
 from pathlib import Path
+
+import app_paths
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -84,6 +87,9 @@ def setup_ffmpeg() -> dict:
 
 
 def setup_asr() -> dict:
+    if app_paths.is_frozen():
+        ready = (app_paths.resolve_local_asr_dir() / 'node_modules/@marswave/coli').is_dir()
+        return {'ok': ready, 'msg': '本地离线转写依赖已内置' if ready else '本地转写组件缺失，请重新安装 VideoHot'}
     asr_dir = ROOT / 'tools' / 'local-asr'
     if not (asr_dir / 'package.json').is_file():
         return {'ok': False, 'msg': '缺少 tools/local-asr/package.json'}
@@ -99,16 +105,20 @@ def setup_asr() -> dict:
 
 
 def setup_douyin() -> dict:
+    if find_spec('f2') and find_spec('playwright'):
+        return {'ok': True, 'msg': '抖音主页同步组件已就绪（粘贴 Cookie 后即可同步）'}
+    if app_paths.is_frozen():
+        return {'ok': False, 'msg': '抖音主页同步组件缺失，请重新安装 VideoHot'}
     venv_dir = ROOT / '.venv-accounts'
     py_bin = venv_dir / ('Scripts/python.exe' if sys.platform.startswith('win') else 'bin/python')
     if not py_bin.is_file():
         code, _ = _run_cmd([sys.executable, '-m', 'venv', str(venv_dir)], timeout=120)
         if code != 0 or not py_bin.is_file():
             return {'ok': False, 'msg': '创建 .venv-accounts 虚拟环境失败'}
-    code, _ = _run_cmd([str(py_bin), '-m', 'pip', 'install', '--upgrade', 'pip', 'f2'], timeout=300)
+    code, _ = _run_cmd([str(py_bin), '-m', 'pip', 'install', '--upgrade', 'f2', 'playwright'], timeout=300)
     if code == 0:
         return {'ok': True, 'msg': '抖音主页同步组件已就绪（粘贴 Cookie 后即可同步）'}
-    return {'ok': False, 'msg': '安装抖音主页同步组件失败，请检查网络或手动运行 webapp/setup_accounts.ps1'}
+    return {'ok': False, 'msg': '安装抖音主页同步组件失败，请检查网络后重试'}
 
 
 def setup_vault(vault_path: Path) -> dict:

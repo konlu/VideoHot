@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native Windows desktop client + system tray launcher for VideoHot.
+"""Native desktop launcher for VideoHot on Windows and macOS.
 
 - Opens a frameless Edge WebView2 desktop window (via pywebview) with unified
   Orca-style integrated titlebar, native Windows 11 rounded corners, Aero Snap
@@ -9,7 +9,7 @@
 - Single-instance guard brings the existing window to front instead of colliding.
 - Supports `--douyin-worker` / `--yt-dlp-worker` sub-modes so frozen PyInstaller
   builds can run Douyin sync and Bilibili/YouTube downloads without a separate
-  Python environment, and `--wx-helper-launch` for the elevated wx_channel start.
+  Python environment.
 """
 from __future__ import annotations
 
@@ -397,8 +397,10 @@ def _save_window_state(path: Path, payload: dict) -> None:
         pass
 
 
-def _launch_edge_app_fallback(url: str) -> bool:
-    """Launch frameless Chromium/Edge app window if pywebview is unavailable."""
+def _launch_browser_fallback(url: str) -> bool:
+    """Open a Chromium app window on Windows or the default browser elsewhere."""
+    if sys.platform != "win32":
+        return webbrowser.open(url)
     candidates = [
         shutil.which("msedge"),
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -596,13 +598,24 @@ class _DesktopWindowApi:
 
 
 def main() -> int:
+    is_mac = sys.platform == "darwin"
     preferred_port = int(os.environ.get("VCA_PORT", "7800"))
+    use_browser_only = "--browser" in sys.argv or os.environ.get("VCA_BROWSER_MODE") == "1"
+    use_cocoa = is_mac and not use_browser_only and "--server-only" not in sys.argv
+    instance = None
+    if is_mac:
+        import macos_app  # noqa: E402
+    if use_cocoa:
+        # Keep the flock open for the lifetime of this desktop, including while hidden in Dock.
+        instance = macos_app.lock_instance(app_paths.data_dir(), _ping_existing_instance)
+        if instance is None:
+            return 0
     mutex_name = os.environ.get("VCA_MUTEX_NAME", "Local\\VideoHotSingleInstance")
     _mutex, already_running = _acquire_single_instance_mutex(mutex_name)
     if already_running:
         if _ping_existing_instance(preferred_port):
             return 0
-        _launch_edge_app_fallback(f"http://127.0.0.1:{preferred_port}/")
+        _launch_browser_fallback(f"http://127.0.0.1:{preferred_port}/")
         return 0
 
     port = _pick_port(preferred_port)
@@ -612,12 +625,16 @@ def main() -> int:
     from werkzeug.serving import make_server  # noqa: E402
 
     server.PORT = port
-    httpd = make_server("127.0.0.1", port, server.app, threaded=True)
+    if is_mac:
+        httpd = macos_app.local_server(server.app, port)
+    else:
+        httpd = make_server("127.0.0.1", port, server.app, threaded=True)
     srv_thread = threading.Thread(target=httpd.serve_forever, name="vca-http", daemon=True)
     srv_thread.start()
 
     base_url = f"http://127.0.0.1:{port}/"
-    _wait_ready(f"http://127.0.0.1:{port}/api/app/info", timeout=15.0)
+    if not _wait_ready(f"http://127.0.0.1:{port}/api/app/info", timeout=15.0):
+        raise RuntimeError(f"VideoHot 本地服务启动失败，端口 {port}")
 
     state = {"window": None, "tray": None, "quitting": False, "tray_ready": False}
 
@@ -630,7 +647,7 @@ def main() -> int:
             except Exception:
                 pass
         else:
-            _launch_edge_app_fallback(base_url)
+            _launch_browser_fallback(base_url)
 
     def shutdown_all():
         if state["quitting"]:
@@ -644,6 +661,11 @@ def main() -> int:
         try:
             import radar_scheduler
             radar_scheduler._STOP_EVENT.set()
+        except Exception:
+            pass
+        try:
+            import accounts as _accounts
+            _accounts.stop_wx_helper()
         except Exception:
             pass
         win = state["window"]
@@ -684,7 +706,7 @@ def main() -> int:
         pass
 
     # Warm up WeChat Channels helper in background only if desktop WeChat is already open
-    # so users don't get hit with an unnecessary UAC prompt on launch when WeChat isn't running.
+    # (on macOS, only auto-starts if the Root CA certificate is already trusted).
     try:
         import accounts as _accounts
         _accounts.trigger_wx_helper_async(force=False, only_if_wechat_running=True)
@@ -693,6 +715,61 @@ def main() -> int:
 
     # Start Windows System Tray icon if pystray + Pillow are available
     tray_ready = False
+    if sys.platform.startswith("win"):
+        tray_ready = _start_windows_tray(state, show_window, shutdown_all, base_url)
+
+    # macOS uses native Cocoa/WKWebView lifecycle (hide-on-close, Dock reopen, menu bar, ⌘Q clean exit).
+    if use_cocoa:
+        try:
+            macos_app.run(state, base_url, port, instance, show_window, shutdown_all)
+        except Exception as exc:
+            import traceback
+
+            log_path = app_paths.data_dir() / "desktop.log"
+            with log_path.open("a", encoding="utf-8") as fh:
+                fh.write(f"[cocoa fallback] {exc}\n{traceback.format_exc()}\n")
+            state["window"] = None
+            _launch_browser_fallback(base_url)
+            try:
+                while not state["quitting"]:
+                    time.sleep(0.5)
+            except KeyboardInterrupt:
+                pass
+        finally:
+            shutdown_all()
+        return 0
+
+    if not use_browser_only:
+        try:
+            import webview
+
+            webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+            webview.settings["ALLOW_DOWNLOADS"] = True
+            storage_path = app_paths.data_dir() / "webview-cache"
+            storage_path.mkdir(parents=True, exist_ok=True)
+            _run_frameless_webview(webview, state, shutdown_all, base_url, tray_ready, storage_path)
+            shutdown_all()
+            return 0
+        except Exception as exc:
+            import traceback
+
+            log_path = app_paths.data_dir() / "desktop.log"
+            with log_path.open("a", encoding="utf-8") as fh:
+                fh.write(f"[webview fallback] {exc}\n{traceback.format_exc()}\n")
+            state["window"] = None
+
+    _launch_browser_fallback(base_url)
+    try:
+        while not state["quitting"]:
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        shutdown_all()
+    return 0
+
+
+def _start_windows_tray(state, show_window, shutdown_all, base_url):
     try:
         import pystray
 
@@ -711,168 +788,135 @@ def main() -> int:
         )
         state["tray"] = tray_icon
         threading.Thread(target=tray_icon.run, name="vca-tray", daemon=True).start()
-        tray_ready = True
         state["tray_ready"] = True
+        return True
     except Exception:
-        tray_ready = False
-        state["tray_ready"] = False
+        return False
 
-    # Prefer native frameless Edge WebView2 desktop window via pywebview
-    use_browser_only = "--browser" in sys.argv or os.environ.get("VCA_BROWSER_MODE") == "1"
-    if not use_browser_only:
+def _run_frameless_webview(webview, state, shutdown_all, base_url, tray_ready, storage_path):
+    window_api = _DesktopWindowApi(state, shutdown_all)
+    win_state_path = app_paths.data_dir() / "window-state.json"
+    geom = _resolve_window_geometry(
+        _load_window_state(win_state_path),
+        _primary_work_area_and_scale(),
+        _all_monitor_work_areas(),
+    )
+    save_lock = threading.Lock()
+    save_timer = {"t": None}
+
+    def _capture_and_save_bounds():
+        win_obj = state.get("window")
+        if win_obj is None:
+            return
         try:
-            import webview
+            native = getattr(win_obj, "native", None)
+            if native is not None and sys.platform.startswith("win"):
+                def _read():
+                    import System.Windows.Forms as WinForms
+                    is_max = native.WindowState == WinForms.FormWindowState.Maximized
+                    is_min = native.WindowState == WinForms.FormWindowState.Minimized
+                    if is_min:
+                        return None
+                    rect = native.RestoreBounds if is_max else native.Bounds
+                    return {
+                        "x": int(rect.X),
+                        "y": int(rect.Y),
+                        "width": int(rect.Width),
+                        "height": int(rect.Height),
+                        "maximized": bool(is_max),
+                    }
+                snap = window_api._invoke_sync(_read)
+                if isinstance(snap, dict) and snap.get("width", 0) >= 400 and snap.get("height", 0) >= 300:
+                    _save_window_state(win_state_path, snap)
+        except Exception:
+            pass
 
-            webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-            webview.settings["ALLOW_DOWNLOADS"] = True
+    def _schedule_save_bounds(*_args):
+        with save_lock:
+            old = save_timer["t"]
+            if old is not None:
+                old.cancel()
+            t = threading.Timer(0.45, _capture_and_save_bounds)
+            t.daemon = True
+            save_timer["t"] = t
+            t.start()
 
-            window_api = _DesktopWindowApi(state, shutdown_all)
-            win_state_path = app_paths.data_dir() / "window-state.json"
-            geom = _resolve_window_geometry(
-                _load_window_state(win_state_path),
-                _primary_work_area_and_scale(),
-                _all_monitor_work_areas(),
-            )
-            save_lock = threading.Lock()
-            save_timer = {"t": None}
+    win = webview.create_window(
+        APP_DISPLAY_NAME,
+        base_url,
+        x=geom["x"],
+        y=geom["y"],
+        width=geom["width"],
+        height=geom["height"],
+        min_size=(geom["min_width"], geom["min_height"]),
+        frameless=True,
+        easy_drag=False,
+        shadow=True,
+        text_select=True,
+        background_color="#090b10",
+        js_api=window_api,
+    )
+    state["window"] = win
 
-            def _capture_and_save_bounds():
-                win_obj = state.get("window")
-                if win_obj is None:
-                    return
-                try:
-                    native = getattr(win_obj, "native", None)
-                    if native is not None and sys.platform.startswith("win"):
-                        def _read():
-                            import System.Windows.Forms as WinForms
-                            is_max = native.WindowState == WinForms.FormWindowState.Maximized
-                            is_min = native.WindowState == WinForms.FormWindowState.Minimized
-                            if is_min:
-                                return None
-                            rect = native.RestoreBounds if is_max else native.Bounds
-                            return {
-                                "x": int(rect.X),
-                                "y": int(rect.Y),
-                                "width": int(rect.Width),
-                                "height": int(rect.Height),
-                                "maximized": bool(is_max),
-                            }
-                        snap = window_api._invoke_sync(_read)
-                        if isinstance(snap, dict) and snap.get("width", 0) >= 400 and snap.get("height", 0) >= 300:
-                            _save_window_state(win_state_path, snap)
-                except Exception:
-                    pass
-
-            def _schedule_save_bounds(*_args):
-                with save_lock:
-                    old = save_timer["t"]
-                    if old is not None:
-                        old.cancel()
-                    t = threading.Timer(0.45, _capture_and_save_bounds)
-                    t.daemon = True
-                    save_timer["t"] = t
-                    t.start()
-
-            win = webview.create_window(
-                APP_DISPLAY_NAME,
-                base_url,
-                x=geom["x"],
-                y=geom["y"],
-                width=geom["width"],
-                height=geom["height"],
-                min_size=(geom["min_width"], geom["min_height"]),
-                frameless=True,
-                easy_drag=False,
-                shadow=True,
-                text_select=True,
-                background_color="#090b10",
-                js_api=window_api,
-            )
-            state["window"] = win
-
-            def on_shown():
-                native = getattr(win, "native", None)
-                if native is not None and sys.platform.startswith("win"):
-                    try:
-                        window_api._sync_maximized_bounds(native)
-                        _set_win11_corners(native.Handle.ToInt32(), True)
-                        if geom["maximized"]:
-                            window_api.toggle_maximize()
-                    except Exception:
-                        pass
-
-            def on_maximized():
-                native = getattr(win, "native", None)
-                if native is not None and sys.platform.startswith("win"):
-                    try:
-                        _set_win11_corners(native.Handle.ToInt32(), False)
-                    except Exception:
-                        pass
-                try:
-                    win.evaluate_js("window.__vcaDesktopState && window.__vcaDesktopState({maximized:true})")
-                except Exception:
-                    pass
-                _schedule_save_bounds()
-
-            def on_restored():
-                native = getattr(win, "native", None)
-                if native is not None and sys.platform.startswith("win"):
-                    try:
-                        _set_win11_corners(native.Handle.ToInt32(), True)
-                    except Exception:
-                        pass
-                try:
-                    win.evaluate_js("window.__vcaDesktopState && window.__vcaDesktopState({maximized:false})")
-                except Exception:
-                    pass
-                _schedule_save_bounds()
-
-            def on_closing():
-                _capture_and_save_bounds()
-                if not state["quitting"] and tray_ready:
-                    try:
-                        win.hide()
-                    except Exception:
-                        pass
-                    return False  # Minimize to tray instead of killing background jobs
-                return True
-
-            win.events.shown += on_shown
-            win.events.resized += _schedule_save_bounds
-            win.events.moved += _schedule_save_bounds
-            win.events.maximized += on_maximized
-            win.events.restored += on_restored
-            win.events.closing += on_closing
-            gui_backend = "edgechromium" if sys.platform.startswith("win") else None
-            storage_path = app_paths.data_dir() / "webview-cache"
-            storage_path.mkdir(parents=True, exist_ok=True)
-            webview.start(
-                gui=gui_backend,
-                private_mode=False,
-                storage_path=str(storage_path),
-            )
-            shutdown_all()
-            return 0
-        except Exception as exc:
+    def on_shown():
+        native = getattr(win, "native", None)
+        if native is not None and sys.platform.startswith("win"):
             try:
-                import traceback
-                log_path = app_paths.data_dir() / "desktop.log"
-                log_path.parent.mkdir(parents=True, exist_ok=True)
-                with log_path.open("a", encoding="utf-8") as fh:
-                    fh.write(f"[webview fallback] {exc}\n{traceback.format_exc()}\n")
+                window_api._sync_maximized_bounds(native)
+                _set_win11_corners(native.Handle.ToInt32(), True)
+                if geom["maximized"]:
+                    window_api.toggle_maximize()
             except Exception:
                 pass
 
-    # Fallback: frameless Edge/Chrome app window + tray loop
-    _launch_edge_app_fallback(base_url)
-    try:
-        while not state["quitting"]:
-            time.sleep(0.5)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        shutdown_all()
-    return 0
+    def on_maximized():
+        native = getattr(win, "native", None)
+        if native is not None and sys.platform.startswith("win"):
+            try:
+                _set_win11_corners(native.Handle.ToInt32(), False)
+            except Exception:
+                pass
+        try:
+            win.evaluate_js("window.__vcaDesktopState && window.__vcaDesktopState({maximized:true})")
+        except Exception:
+            pass
+        _schedule_save_bounds()
+
+    def on_restored():
+        native = getattr(win, "native", None)
+        if native is not None and sys.platform.startswith("win"):
+            try:
+                _set_win11_corners(native.Handle.ToInt32(), True)
+            except Exception:
+                pass
+        try:
+            win.evaluate_js("window.__vcaDesktopState && window.__vcaDesktopState({maximized:false})")
+        except Exception:
+            pass
+        _schedule_save_bounds()
+
+    def on_closing():
+        _capture_and_save_bounds()
+        if not state["quitting"] and tray_ready:
+            try:
+                win.hide()
+            except Exception:
+                pass
+            return False  # Minimize to tray instead of killing background jobs
+        return True
+
+    win.events.shown += on_shown
+    win.events.resized += _schedule_save_bounds
+    win.events.moved += _schedule_save_bounds
+    win.events.maximized += on_maximized
+    win.events.restored += on_restored
+    win.events.closing += on_closing
+    gui_backend = "edgechromium" if sys.platform.startswith("win") else None
+    webview.start(
+        gui=gui_backend,
+        private_mode=False,
+        storage_path=str(storage_path),
+    )
 
 
 if __name__ == "__main__":

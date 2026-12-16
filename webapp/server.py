@@ -941,7 +941,8 @@ def check_environment_health() -> dict:
         items.append({
             "key": "ffmpeg", "label": "FFmpeg 音视频引擎", "status": "error",
             "summary": "未检测到 ffmpeg",
-            "hint": "请安装 FFmpeg 并加入 PATH（Windows 可运行 winget install Gyan.FFmpeg）",
+            "hint": ("可通过 Homebrew 安装：brew install ffmpeg" if sys.platform == "darwin"
+                     else "请安装 FFmpeg 并加入 PATH（Windows 可运行 winget install Gyan.FFmpeg）"),
         })
 
     # 2. Local ASR

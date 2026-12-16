@@ -77,6 +77,20 @@ class UpdaterTests(unittest.TestCase):
         self.assertFalse(updater.is_allowed_github_url("http://github.com/konlu/VideoHot/releases/download/v1.0.2/a.exe"))
         self.assertFalse(updater.is_allowed_github_url("https://evil.example.com/VideoHot-Setup.exe"))
 
+    def test_macos_update_requires_a_matching_architecture(self):
+        windows = {"name": "VideoHot-v2.0.0-Setup.exe"}
+        intel = {"name": "VideoHot-v2.0.0-macos-x86_64.zip"}
+        silicon = {"name": "VideoHot-v2.0.0-macos-arm64.zip"}
+        release = {"tag_name": "v2.0.0", "assets": [windows, intel]}
+        with patch.object(updater, "install_mode", return_value="macos"), \
+             patch.object(updater.platform, "machine", return_value="arm64"):
+            info = updater._build_check_payload(release, cached=False, checked_at=0, skipped_version="")
+            self.assertFalse(info["has_update"])
+            release["assets"].append(silicon)
+            info = updater._build_check_payload(release, cached=False, checked_at=0, skipped_version="")
+            self.assertTrue(info["has_update"])
+            self.assertEqual(info["asset_name"], silicon["name"])
+
     def test_parse_sha256sums_handles_bom_and_star(self):
         h1 = "a" * 64
         h2 = "B" * 64
@@ -148,6 +162,8 @@ class UpdaterTests(unittest.TestCase):
 
         with patch.object(app_paths, "is_frozen", return_value=True), \
              patch.object(app_paths, "is_portable_mode", return_value=False), \
+             patch.object(updater.sys, "platform", "win32"), \
+             patch.object(updater.subprocess, "STARTUPINFO", create=True), \
              patch.object(updater.requests, "get", side_effect=fake_get), \
              patch.object(updater.subprocess, "Popen") as mock_popen, \
              patch.object(updater.threading, "Timer") as mock_timer:
