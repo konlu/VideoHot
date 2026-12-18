@@ -78,7 +78,6 @@ if MAC:
             files = binaries if path.suffix in (".node", ".dylib") else datas
             files.append((str(path), str(path.parent.relative_to(stage))))
 else:
-    datas.append((str(WEBAPP / "start_wx_channel.ps1"), "webapp"))
     if ICON.is_file():
         datas.append((str(ICON), "packaging"))
     data_packages += ["webview", "pythonnet", "clr_loader"]

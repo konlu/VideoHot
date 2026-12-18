@@ -42,6 +42,11 @@ SYNCING = set()
 JOBS = {}
 ANALYSIS_MODES = ('smart', 'text', 'video', 'transcript')
 WX_HELPER = app_paths.resolve_wx_helper()
+_NO_PROXY = {'http': None, 'https': None, 'all': None}
+
+
+def wx_helper_executable() -> Path:
+    return WX_HELPER if WX_HELPER.exists() else app_paths.resolve_wx_helper()
 
 
 class LibraryConnection(sqlite3.Connection):
@@ -187,13 +192,22 @@ def _wx_helper_ports():
 
 
 def stop_wx_helper():
-    """Stop the built-in macOS Channels helper and restore system proxy settings."""
+    """Stop the built-in macOS Channels helper; report unsupported for elevated Windows wx_channel."""
     if sys.platform == 'darwin':
         try:
             import wx_helper_macos
             return wx_helper_macos.stop_helper()
         except Exception as exc:
             return {'ok': False, 'error': str(exc)}
+    if sys.platform.startswith('win'):
+        if not wx_helper_listening():
+            return {'ok': True, 'running': False}
+        return {
+            'ok': False,
+            'running': True,
+            'unsupported': True,
+            'error': 'Windows 版视频号助手 (wx_channel.exe) 以管理员权限独立运行，暂不支持从应用内停止；如需关闭请在任务管理器中结束 wx_channel.exe。',
+        }
     return {'ok': True}
 
 
@@ -211,7 +225,7 @@ def _popen_wx_helper():
             return bool(res.get('ok'))
         except Exception:
             return False
-    exe = WX_HELPER if WX_HELPER.exists() else app_paths.resolve_wx_helper()
+    exe = wx_helper_executable()
     if not exe.exists():
         return False
     cfg = _ensure_wx_runtime_config(exe)
@@ -245,7 +259,7 @@ def trigger_wx_helper_async(*, force: bool = False, only_if_wechat_running: bool
             except Exception:
                 return False
     else:
-        exe = WX_HELPER if WX_HELPER.exists() else app_paths.resolve_wx_helper()
+        exe = wx_helper_executable()
         if not exe.exists():
             return False
     if only_if_wechat_running:
@@ -285,7 +299,8 @@ def ensure_wx_helper(wait=30):
             try:
                 cfg = settings()
                 status = requests.get(local_url(cfg['wx_api']) + '/api/channels/status',
-                    headers={'X-Local-Auth':cfg.get('wx_token','')},timeout=3).json().get('data',{})
+                    headers={'X-Local-Auth':cfg.get('wx_token','')},timeout=3,
+                    proxies=_NO_PROXY.copy()).json().get('data',{})
                 if status.get('runtime',{}).get('injection',{}).get('started'):
                     return True
             except (requests.RequestException, ValueError):
@@ -309,7 +324,8 @@ def _wx_ready_clients(cfg=None):
         from providers.channels import inspect_wx_live_clients
         cfg = cfg or settings()
         r = requests.get(local_url(cfg['wx_api']) + '/api/channels/status',
-                         headers={'X-Local-Auth': cfg.get('wx_token', '')}, timeout=2)
+                         headers={'X-Local-Auth': cfg.get('wx_token', '')}, timeout=2,
+                         proxies=_NO_PROXY.copy())
         if not r.ok:
             return 0
         payload = r.json()
@@ -325,7 +341,8 @@ def wx(path, params=None):
     cfg = settings()
     def call():
         r = requests.get(local_url(cfg['wx_api']) + path, params=params,
-                         headers={'X-Local-Auth': cfg.get('wx_token', '')}, timeout=45)
+                         headers={'X-Local-Auth': cfg.get('wx_token', '')}, timeout=45,
+                         proxies=_NO_PROXY.copy())
         try:
             data = r.json()
         except ValueError:
@@ -357,6 +374,9 @@ def wx(path, params=None):
                 raise ValueError('电脑微信还没有可用的视频号页面。请在微信里点开「视频号」并保持窗口开启；如果已经开着，请关闭视频号窗口后重新打开。') from e
             if sys.platform == 'darwin':
                 raise ValueError('请先在「连接与设置」安装根证书并启动 macOS 视频号助手，再在微信中打开「视频号」窗口。') from e
+            if sys.platform.startswith('win') and not wx_helper_executable().is_file():
+                from providers.channels import WX_HELPER_MISSING_MESSAGE
+                raise ValueError(WX_HELPER_MISSING_MESSAGE) from e
             raise ValueError('无法启动视频号助手。请在弹出的系统管理员权限提示中点击「是」，或确认已安装 wx_channel。') from e
     if not isinstance(data, dict):
         raise ValueError('视频号助手返回了无法解析的内容')
@@ -978,7 +998,12 @@ def register(app, load_config, notes, llm, vca):
     def wx_helper_start():
         if sys.platform != 'darwin':
             ok = ensure_wx_helper(wait=15)
-            return jsonify(ok=ok, running=ok)
+            if ok:
+                return jsonify(ok=True, running=True)
+            if sys.platform.startswith('win') and not wx_helper_executable().is_file():
+                from providers.channels import WX_HELPER_MISSING_MESSAGE
+                return jsonify(ok=False, running=False, error=WX_HELPER_MISSING_MESSAGE), 404
+            return jsonify(ok=False, running=False, error='无法启动视频号助手，请确认系统授权提示已点击「是」'), 500
         import wx_helper_macos
         body = request.get_json(silent=True) or {}
         enable_sys = bool(body.get('enable_system_proxy', True))
@@ -992,7 +1017,9 @@ def register(app, load_config, notes, llm, vca):
     @api.post('/api/library/wx-helper/stop')
     def wx_helper_stop():
         res = stop_wx_helper()
-        return jsonify(**res)
+        if res.get('ok'):
+            return jsonify(**res)
+        return jsonify(**res), (501 if res.get('unsupported') else 500)
 
     @api.post('/api/library/settings')
     def save_settings():
@@ -1028,6 +1055,11 @@ def register(app, load_config, notes, llm, vca):
                     'summary': '正在启动视频号助手…',
                     'connection_message': msg,
                 }
+            elif start_mode in ('1', 'true', 'yes') and sys.platform.startswith('win') and not wx_helper_executable().is_file():
+                from providers.channels import missing_wx_helper_health
+                msg, item = missing_wx_helper_health()
+                probe['message'] = msg
+                probe['health_item'] = {**probe['health_item'], **item}
         data = dict(probe['raw'])
         data['listening'] = probe['listening']
         data['starting'] = starting

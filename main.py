@@ -14,16 +14,29 @@ def get_script_dir():
     """获取脚本所在目录"""
     return Path(__file__).parent.resolve()
 
+def _configure_stdio():
+    """Ensure UTF-8 output on Windows consoles when supported."""
+    if not sys.platform.startswith("win"):
+        return
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
 def get_venv_python():
     """获取虚拟环境中的 Python 路径"""
-    venv_python = get_script_dir() / "venv" / "bin" / "python"
+    rel = ("venv", "Scripts", "python.exe") if sys.platform.startswith("win") else ("venv", "bin", "python")
+    venv_python = get_script_dir().joinpath(*rel)
     if venv_python.exists():
         return str(venv_python)
     return sys.executable
 
 def get_venv_ytdlp():
     """获取虚拟环境中的 yt-dlp 路径"""
-    venv_ytdlp = get_script_dir() / "venv" / "bin" / "yt-dlp"
+    rel = ("venv", "Scripts", "yt-dlp.exe") if sys.platform.startswith("win") else ("venv", "bin", "yt-dlp")
+    venv_ytdlp = get_script_dir().joinpath(*rel)
     if venv_ytdlp.exists():
         return str(venv_ytdlp)
     return "yt-dlp"
@@ -63,7 +76,7 @@ def download_video(url, output_dir):
     print(f"📥 正在下载视频: {url}")
     print(f"   输出路径: {output_dir}")
     
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     
     if result.returncode != 0:
         print(f"❌ 下载失败: {result.stderr}")
@@ -100,7 +113,7 @@ def transcribe_video(video_path, output_dir, model="medium", language="auto"):
     print(f"🎤 正在转录视频: {video_path}")
     print(f"   使用模型: {model}, 语言: {language}")
     
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     
     if result.returncode != 0:
         print(f"❌ 转录失败: {result.stderr}")
@@ -136,6 +149,7 @@ def read_srt_as_text(srt_path):
     return " ".join(lines)
 
 def main():
+    _configure_stdio()
     if len(sys.argv) < 2 or sys.argv[1] in ["-h", "--help"]:
         print("用法: python main.py <视频URL或文件路径> [输出目录] [whisper模型] [语言]")
         print()

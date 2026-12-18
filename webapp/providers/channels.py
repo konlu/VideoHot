@@ -1,6 +1,4 @@
 """WeChat Channels PlatformProvider backed by local wx_channel helper."""
-import ctypes
-from ctypes import wintypes
 import random
 import socket
 import subprocess
@@ -11,7 +9,38 @@ import requests
 
 from .base import PlatformProvider
 
-_WECHAT_EXE_NAMES = frozenset({'wechat.exe', 'weixin.exe', 'wechatappex.exe'})
+_NO_PROXY = {'http': None, 'https': None, 'all': None}
+_LOOPBACK_HOSTS = frozenset({'127.0.0.1', 'localhost', '::1'})
+
+WX_HELPER_MISSING_SUMMARY = '未找到视频号助手程序 (wx_channel.exe)'
+WX_HELPER_MISSING_HINT = '当前目录未包含 wx_channel.exe；请安装桌面正式版，或将 wx_channel.exe 放入 runtime/wx_channel 或 tools/wx_channel 目录'
+WX_HELPER_MISSING_MESSAGE = '未找到 wx_channel.exe，无法启动视频号助手；请使用桌面安装包，或将 wx_channel.exe 放入 runtime/wx_channel 或 tools/wx_channel 目录'
+
+
+def _loopback_proxies(url: str):
+    host = (urlparse(url).hostname or '').lower()
+    return _NO_PROXY.copy() if host in _LOOPBACK_HOSTS else None
+
+
+def missing_wx_helper_health():
+    return WX_HELPER_MISSING_MESSAGE, {
+        'key': 'channels',
+        'label': '微信视频号助手',
+        'status': 'warn',
+        'summary': WX_HELPER_MISSING_SUMMARY,
+        'hint': WX_HELPER_MISSING_HINT,
+        'connection_message': WX_HELPER_MISSING_MESSAGE,
+    }
+
+
+def _wx_helper_missing() -> bool:
+    if not sys.platform.startswith('win'):
+        return False
+    try:
+        import app_paths
+        return not app_paths.resolve_wx_helper().is_file()
+    except Exception:
+        return False
 
 
 def is_wechat_running():
@@ -29,37 +58,9 @@ def is_wechat_running():
     if not sys.platform.startswith('win'):
         return None
     try:
-        TH32CS_SNAPPROCESS = 0x00000002
-
-        class PROCESSENTRY32W(ctypes.Structure):
-            _fields_ = [
-                ('dwSize', wintypes.DWORD),
-                ('cntUsage', wintypes.DWORD),
-                ('th32ProcessID', wintypes.DWORD),
-                ('th32DefaultHeapID', ctypes.c_void_p),
-                ('th32ModuleID', wintypes.DWORD),
-                ('cntThreads', wintypes.DWORD),
-                ('th32ParentProcessID', wintypes.DWORD),
-                ('pcPriClassBase', ctypes.c_long),
-                ('dwFlags', wintypes.DWORD),
-                ('szExeFile', wintypes.WCHAR * 260),
-            ]
-
-        kernel32 = ctypes.windll.kernel32
-        snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-        if snap == wintypes.HANDLE(-1).value:
-            return None
-        try:
-            entry = PROCESSENTRY32W()
-            entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
-            ok = kernel32.Process32FirstW(snap, ctypes.byref(entry))
-            while ok:
-                if str(entry.szExeFile or '').lower() in _WECHAT_EXE_NAMES:
-                    return True
-                ok = kernel32.Process32NextW(snap, ctypes.byref(entry))
-            return False
-        finally:
-            kernel32.CloseHandle(snap)
+        # Reuse wechat_finder + win_process (typed Win64 handles and ignores WeCom \wxwork\ WeChatAppEx).
+        import wechat_finder
+        return wechat_finder.personal_wechat_running()
     except Exception:
         return None
 
@@ -172,6 +173,10 @@ def probe_channels_status(cfg: dict, *, timeout: float = 0.8) -> dict:
             summary = '未检测到电脑微信运行'
             hint = '请先打开电脑微信并点开「视频号」，开启后将自动连接'
             message = '未检测到电脑微信运行；请先打开电脑微信并点开「视频号」窗口'
+        elif _wx_helper_missing():
+            summary = WX_HELPER_MISSING_SUMMARY
+            hint = WX_HELPER_MISSING_HINT
+            message = WX_HELPER_MISSING_MESSAGE
         else:
             summary = '视频号助手未启动或正在初始化'
             hint = '请确认 Windows 授权提示已点击「是」，并打开电脑微信「视频号」窗口'
@@ -199,7 +204,12 @@ def probe_channels_status(cfg: dict, *, timeout: float = 0.8) -> dict:
         }
 
     try:
-        resp = requests.get(wx_api + '/api/channels/status', headers=headers, timeout=timeout)
+        resp = requests.get(
+            wx_api + '/api/channels/status',
+            headers=headers,
+            timeout=timeout,
+            proxies=_loopback_proxies(wx_api),
+        )
         resp.raise_for_status()
         payload = resp.json()
         data = payload.get('data', payload) if isinstance(payload, dict) else {}

@@ -53,6 +53,8 @@ jobs:
           python webapp/test_wx_helper_macos.py
           python webapp/test_wechat_finder.py
           python webapp/test_wx_launch.py
+          python webapp/test_windows_reliability.py
+          python webapp/test_windows_cli_channels.py
 
       - name: Check macOS packaging script syntax
         if: runner.os == 'macOS'

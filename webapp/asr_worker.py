@@ -1,4 +1,5 @@
 """Thread-safe persistent local ASR worker manager (zero cold-start SenseVoice + Silero VAD)."""
+from collections import deque
 import json
 import os
 import subprocess
@@ -43,6 +44,26 @@ class PersistentASRWorker:
         self._proc = None
         self._seq = 0
         self._idle_sec = int(idle_sec or os.environ.get('VCA_ASR_IDLE_UNLOAD_SEC') or 600)
+        self._stderr_lock = threading.Lock()
+        self._stderr_tail = deque(maxlen=50)
+        self._stderr_thread = None
+
+    @staticmethod
+    def _drain_stderr(stream, buf, lock):
+        try:
+            for line in stream:
+                with lock:
+                    buf.append(line)
+        except Exception:
+            pass
+
+    def _recent_stderr(self, limit=400, wait=0.0):
+        thread = self._stderr_thread
+        if wait > 0 and thread is not None and thread.is_alive():
+            thread.join(timeout=wait)
+        with self._stderr_lock:
+            lines = list(self._stderr_tail)
+        return ''.join(lines).strip()[-limit:]
 
     def _start(self):
         if self._proc is not None and self._proc.poll() is None:
@@ -63,11 +84,23 @@ class PersistentASRWorker:
             env=env,
             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
         )
+        with self._stderr_lock:
+            self._stderr_tail = deque(maxlen=50)
+        self._stderr_thread = None
+        if self._proc.stderr is not None:
+            t = threading.Thread(
+                target=self._drain_stderr,
+                args=(self._proc.stderr, self._stderr_tail, self._stderr_lock),
+                name='vca-asr-stderr',
+                daemon=True,
+            )
+            t.start()
+            self._stderr_thread = t
         line = self._proc.stdout.readline()
         if not line:
-            err = self._proc.stderr.read() if self._proc.stderr else ''
+            err = self._recent_stderr(limit=400, wait=1.0)
             self.stop()
-            raise ValueError('常驻 ASR 引擎启动失败：' + err[-400:])
+            raise ValueError('常驻 ASR 引擎启动失败：' + err)
         msg = json.loads(line)
         if msg.get('type') != 'ready':
             self.stop()
@@ -86,9 +119,14 @@ class PersistentASRWorker:
         except Exception:
             try:
                 proc.kill()
+                proc.wait(timeout=1)
             except Exception:
                 pass
         finally:
+            thread = self._stderr_thread
+            self._stderr_thread = None
+            if thread is not None and thread.is_alive():
+                thread.join(timeout=0.5)
             for stream in (proc.stdin, proc.stdout, proc.stderr):
                 try:
                     if stream:
@@ -145,9 +183,13 @@ class PersistentASRWorker:
                 self.stop()
                 raise ValueError(f'常驻 ASR 转录超时（{timeout} 秒）')
             if err_box:
-                if '意外退出' in err_box['error']:
+                detail = err_box['error']
+                if '意外退出' in detail:
+                    stderr_tail = self._recent_stderr(limit=300, wait=0.5)
                     self.stop()
-                raise ValueError('本地转录失败：' + err_box['error'])
+                    if stderr_tail:
+                        detail = f'{detail}（{stderr_tail}）'
+                raise ValueError('本地转录失败：' + detail)
             return str(result_box.get('text') or ''), result_box
 
 

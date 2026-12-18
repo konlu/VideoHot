@@ -165,10 +165,50 @@ def _set_win11_corners(hwnd: int, rounded: bool = True) -> None:
 def _acquire_single_instance_mutex(name: str = "Local\\VideoHotSingleInstance"):
     if not sys.platform.startswith("win"):
         return None, False
-    kernel32 = ctypes.windll.kernel32
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
+    kernel32.CreateMutexW.restype = wintypes.HANDLE
     handle = kernel32.CreateMutexW(None, False, name)
-    already_exists = kernel32.GetLastError() == 183  # ERROR_ALREADY_EXISTS
+    already_exists = ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
     return handle, already_exists
+
+
+def _instance_port_path(data_dir: Path | None = None) -> Path:
+    return (data_dir or app_paths.data_dir()) / "desktop.port"
+
+
+def _read_instance_port(path: Path) -> int | None:
+    try:
+        raw = path.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if raw.isdigit():
+        port = int(raw)
+        if 1 <= port <= 65535:
+            return port
+    return None
+
+
+def _write_instance_port(path: Path, port: int) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(str(int(port)), encoding="ascii")
+    except OSError:
+        pass
+
+
+def _clear_instance_port(path: Path, expected_port: int | None = None) -> None:
+    try:
+        if expected_port is not None and _read_instance_port(path) != expected_port:
+            return
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _open_local_url(req_or_url, timeout: float):
+    # Bypass system and environment proxies for loopback calls to our own server.
+    return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req_or_url, timeout=timeout)
 
 
 def _ping_existing_instance(port: int) -> bool:
@@ -179,10 +219,61 @@ def _ping_existing_instance(port: int) -> bool:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=2) as resp:
+        with _open_local_url(req, timeout=2) as resp:
             return resp.status == 200
     except Exception:
         return False
+
+
+def _handoff_to_existing_instance(preferred_port: int, port_path: Path, timeout: float = 10.0) -> bool:
+    """Focus the active instance, waiting briefly if it is still starting or bound a fallback port."""
+    deadline = time.monotonic() + timeout
+    last_port = preferred_port
+    while True:
+        target = _read_instance_port(port_path) or preferred_port
+        last_port = target
+        if _ping_existing_instance(target):
+            return True
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.15)
+    _launch_edge_app_fallback(f"http://127.0.0.1:{last_port}/")
+    return False
+
+
+def _make_local_server(wsgi_app, port: int):
+    import socketserver
+    from werkzeug.serving import ThreadedWSGIServer
+
+    class _LocalWSGIServer(ThreadedWSGIServer):
+        def server_bind(self):
+            # Skip HTTPServer's socket.getfqdn('127.0.0.1') reverse-DNS lookup.
+            socketserver.TCPServer.server_bind(self)
+            host, bound_port = self.server_address[:2]
+            self.server_name = str(host)
+            self.server_port = int(bound_port)
+
+    return _LocalWSGIServer("127.0.0.1", port, wsgi_app)
+
+
+def _report_startup_error(exc: BaseException, context: str = "startup") -> None:
+    log_path = None
+    try:
+        import traceback
+        log_path = app_paths.data_dir() / "desktop.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("a", encoding="utf-8") as fh:
+            fh.write(f"[{context}] {exc}\n{traceback.format_exc()}\n")
+    except Exception:
+        log_path = None
+    if sys.platform.startswith("win") and app_paths.is_frozen():
+        try:
+            detail = f"\n\n详细日志已写入：{log_path}" if log_path else ""
+            ctypes.windll.user32.MessageBoxW(
+                None, f"{APP_DISPLAY_NAME} 启动失败：{exc}{detail}", APP_DISPLAY_NAME, 0x10,
+            )
+        except Exception:
+            pass
 
 
 def _pick_port(preferred: int = 7800) -> int:
@@ -202,7 +293,7 @@ def _wait_ready(url: str, timeout: float = 15.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
-            with urllib.request.urlopen(url, timeout=1.5) as resp:
+            with _open_local_url(url, timeout=1.5) as resp:
                 if resp.status == 200:
                     return True
         except Exception:
@@ -399,12 +490,14 @@ def _save_window_state(path: Path, payload: dict) -> None:
 
 def _launch_edge_app_fallback(url: str) -> bool:
     """Launch frameless Chromium/Edge app window if pywebview is unavailable."""
+    local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
     candidates = [
         shutil.which("msedge"),
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
         shutil.which("chrome"),
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        str(Path(local_app_data) / "Google" / "Chrome" / "Application" / "chrome.exe") if local_app_data else None,
     ]
     for exe in candidates:
         if exe and Path(exe).is_file():
@@ -595,7 +688,7 @@ class _DesktopWindowApi:
         return self._begin_invoke(_apply)
 
 
-def main() -> int:
+def _run_main() -> int:
     preferred_port = int(os.environ.get("VCA_PORT", "7800"))
     use_browser_only = "--browser" in sys.argv or os.environ.get("VCA_BROWSER_MODE") == "1"
     use_cocoa = sys.platform == "darwin" and not use_browser_only and "--server-only" not in sys.argv
@@ -608,23 +701,23 @@ def main() -> int:
             return 0
     mutex_name = os.environ.get("VCA_MUTEX_NAME", "Local\\VideoHotSingleInstance")
     _mutex, already_running = _acquire_single_instance_mutex(mutex_name)
+    port_path = _instance_port_path() if sys.platform.startswith("win") else None
     if already_running:
-        if _ping_existing_instance(preferred_port):
-            return 0
-        _launch_edge_app_fallback(f"http://127.0.0.1:{preferred_port}/")
+        _handoff_to_existing_instance(preferred_port, port_path or _instance_port_path())
         return 0
+    if port_path is not None:
+        _clear_instance_port(port_path)
 
     port = _pick_port(preferred_port)
     os.environ["VCA_PORT"] = str(port)
 
     import server  # noqa: E402
-    from werkzeug.serving import make_server  # noqa: E402
 
     server.PORT = port
     if sys.platform == 'darwin':
         httpd = macos_app.local_server(server.app, port)
     else:
-        httpd = make_server("127.0.0.1", port, server.app, threaded=True)
+        httpd = _make_local_server(server.app, port)
     srv_thread = threading.Thread(target=httpd.serve_forever, name="vca-http", daemon=True)
     srv_thread.start()
 
@@ -676,6 +769,8 @@ def main() -> int:
                 tray.stop()
             except Exception:
                 pass
+        if port_path is not None:
+            _clear_instance_port(port_path, port)
         try:
             httpd.shutdown()
         except Exception:
@@ -683,6 +778,8 @@ def main() -> int:
 
     server.set_desktop_focus_callback(show_window)
     server.set_desktop_quit_callback(shutdown_all)
+    if port_path is not None:
+        _write_instance_port(port_path, port)
 
     if "--server-only" in sys.argv or (sys.platform == "darwin" and use_browser_only):
         if "--server-only" not in sys.argv:
@@ -907,6 +1004,16 @@ def main() -> int:
     finally:
         shutdown_all()
     return 0
+
+
+def main() -> int:
+    try:
+        return _run_main()
+    except Exception as exc:
+        _report_startup_error(exc)
+        if sys.platform.startswith("win") and app_paths.is_frozen():
+            return 1
+        raise
 
 
 if __name__ == "__main__":

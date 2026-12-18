@@ -108,8 +108,10 @@ def transcribe(media, folder, cfg, progress):
         elif engine == 'coli':
             text = coli_text(media, work, progress)
         else:
-            if app_paths.is_frozen() and sys.platform == 'darwin':
-                raise ValueError('macOS 安装版提供 SenseVoice，请切换到本地 SenseVoice 转写')
+            if app_paths.is_frozen():
+                if sys.platform == 'darwin':
+                    raise ValueError('macOS 安装版提供 SenseVoice，请切换到本地 SenseVoice 转写')
+                raise ValueError('当前打包版仅提供 SenseVoice，请切换到本地 SenseVoice 转写')
             progress('正在本地转写口播', detail='正在加载 FunASR，最多等待 180 秒')
             output = work / 'text.json'
             run([sys.executable, str(Path(__file__).resolve()), str(media), str(work), str(output)])

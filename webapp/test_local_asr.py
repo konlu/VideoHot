@@ -61,6 +61,15 @@ class LocalASRTests(unittest.TestCase):
                 self.assertEqual(local_asr.transcribe(Path('media'), Path(temp), {'local_asr_engine': 'funasr'}, Mock()), ('saved', '本地 FunASR'))
             self.assertEqual(list(Path(temp).iterdir()), [])
 
+    def test_frozen_windows_rejects_funasr_without_spawning_executable(self):
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(local_asr.sys, 'platform', 'win32'), \
+             patch.object(local_asr.app_paths, 'is_frozen', return_value=True), \
+             patch.object(local_asr.subprocess, 'run') as mock_run:
+            with self.assertRaisesRegex(ValueError, 'SenseVoice'):
+                local_asr.transcribe(Path('media.mp4'), Path(temp), {'local_asr_engine': 'funasr'}, Mock())
+            mock_run.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()
