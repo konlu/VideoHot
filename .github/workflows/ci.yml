@@ -39,6 +39,7 @@ jobs:
       - name: Run Python unit tests
         run: |
           python webapp/test_accounts.py
+          python webapp/test_douyin_fetch.py
           python webapp/test_phase2_crud_smart.py
           python webapp/test_intel_and_mcp.py
           python webapp/test_collector_asr.py
