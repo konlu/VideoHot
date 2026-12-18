@@ -7,7 +7,8 @@ const path = require('node:path');
 const html = fs.readFileSync(path.join(__dirname, 'workspace.html'), 'utf8');
 const script = html.split('<script>')[1].split('</script>')[0];
 new vm.Script(script); // Also check the complete inline script for syntax errors.
-new vm.Script(fs.readFileSync(path.join(__dirname, 'integration.js'), 'utf8'));
+const integration = fs.readFileSync(path.join(__dirname, 'integration.js'), 'utf8');
+new vm.Script(integration);
 const source = script.slice(script.indexOf('async function analyze()'), script.indexOf('async function showJobs()'));
 
 function harness({status=200, modes=['text','video','transcript'], ids=['1'], error}={}) {
@@ -110,3 +111,69 @@ test('job cards show real progress, unknown progress, queue position, and escape
   card=context.jobCard({...job,status:'queued',queue_position:2,created_at:Date.now()/1000});
   assert.match(card,/排队第 2 批/);assert.doesNotMatch(card,/stage-panel/);
 });
+
+// Some WKWebView hosts reject :popover-open even on recent macOS versions.
+for (const support of ['missing', 'methods only', 'native']) {
+  test('workspace navigation and action menus with Popover support: ' + support, () => {
+    const native = support === 'native';
+    class HTMLElement {}
+    if (support !== 'missing') Object.assign(HTMLElement.prototype, {
+      popover: null,
+      showPopover() { assert.ok(native); this.open = true; },
+      hidePopover() { assert.ok(native); this.open = false; },
+    });
+
+    const rect = () => ({width: 170, height: 90, right: 300, top: 20, bottom: 50});
+    const button = {setAttribute() {}, focus() {}};
+    const menu = Object.assign(new HTMLElement(), {
+      style: {}, getBoundingClientRect: rect, matches: () => !!menu.open,
+      contains: el => el === button, querySelector: () => button, replaceChildren() {}, append() {},
+    });
+    const document = new EventTarget();
+    document.createElement = () => button;
+    document.querySelectorAll = selector => {
+      if (selector.includes(':popover-open')) {
+        if (!native) throw new SyntaxError('Invalid selector: ' + selector);
+        return menu.open ? [menu] : [];
+      }
+      return [];
+    };
+    document.querySelector = selector => document.querySelectorAll(selector)[0] || null;
+    const context = vm.createContext({
+      document, HTMLElement, window: new EventTarget(), MutationObserver: class { observe() {} },
+      $: () => ({classList: {toggle() {}, add() {}}}), stopPoll() {}, view: null,
+      railContextMenu: menu, innerWidth: 800, innerHeight: 600,
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, 'design.js'), 'utf8'), context);
+    context.UI = context.window.UI;
+    vm.runInContext(script.slice(script.indexOf('function nav('), script.indexOf('async function loadAccounts(')), context);
+    vm.runInContext(integration.slice(integration.indexOf('function showContextPopover('), integration.indexOf('function getVisibleRailIds(')), context);
+    context.nav('accounts');
+    assert.equal(context.view, 'accounts');
+
+    const anchor = {getBoundingClientRect: rect, setAttribute() {}, focus() { this.focused = true; }};
+    let calls = 0;
+    const open = () => context.showContextPopover(anchor, [{label: 'test', onClick: () => calls++}]);
+    const visible = () => native ? menu.open : !menu.hidden;
+    open();
+    assert.equal(visible(), true);
+    context.nav('jobs');
+    assert.equal(context.view, 'jobs');
+    assert.equal(visible(), false);
+
+    if (!native) {
+      open();
+      document.dispatchEvent(Object.assign(new Event('keydown'), {key: 'Escape'}));
+      assert.equal(visible(), false);
+      assert.equal(anchor.focused, true);
+      open();
+      document.dispatchEvent(new Event('pointerdown'));
+      assert.equal(visible(), false);
+    }
+    assert.equal(calls, 0);
+    open();
+    button.onclick();
+    assert.equal(calls, 1);
+    assert.equal(visible(), false);
+  });
+}

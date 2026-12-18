@@ -94,8 +94,56 @@
   window.addEventListener('resize',()=>{if(tipTarget)hideFloatTip();});
   const selects=new Map(), suggestions=new Map(), roots=new Set();
   let sequence=0, scheduled=false, openMenu=null, openAnchor=null;
+  // Some WKWebView hosts disable Popover even on recent macOS versions.
+  const supportsPopover = (() => {
+    const proto=HTMLElement.prototype;
+    if(!('popover' in proto) || typeof proto.showPopover!=='function' || typeof proto.hidePopover!=='function')return false;
+    try {
+      document.querySelector('.select-menu:popover-open');
+      return true;
+    } catch { return false; }
+  })();
+  let fallbackMenu=null;
+  function closeMenus(){
+    if(supportsPopover){
+      document.querySelectorAll('.select-menu:popover-open').forEach(el=>el.hidePopover());
+    }else if(fallbackMenu){
+      const {menu,anchor}=fallbackMenu;
+      fallbackMenu=null;
+      menu.hidden=true;
+      anchor.setAttribute('aria-expanded','false');
+    }
+  }
+  function showActionMenu(menu,anchor){
+    closeMenus();
+    if(supportsPopover){
+      menu.popover='auto';
+      menu.showPopover();
+      return;
+    }
+    fallbackMenu={menu,anchor};
+    anchor.setAttribute('aria-expanded','true');
+    menu.hidden=false;
+    menu.querySelector('button')?.focus({preventScroll:true});
+  }
+  if(!supportsPopover){
+    const dismissOutside=e=>{
+      if(fallbackMenu && !fallbackMenu.menu.contains(e.target))closeMenus();
+    };
+    document.addEventListener('pointerdown',dismissOutside,true);
+    document.addEventListener('focusin',dismissOutside,true);
+    document.addEventListener('keydown',e=>{
+      if(!fallbackMenu || e.key!=='Escape')return;
+      e.preventDefault();
+      const {anchor}=fallbackMenu;
+      closeMenus();
+      anchor.focus({preventScroll:true});
+    },true);
+    window.addEventListener('resize',closeMenus);
+    window.addEventListener('scroll',dismissOutside,true);
+  }
   function upgradeSelect(select) {
-    if(!HTMLElement.prototype.showPopover||select.multiple)return;
+    if(!supportsPopover||select.multiple)return;
     if(selects.has(select)){selects.get(select).sync();return}
     const shell=document.createElement('span');shell.className='select-shell';
     select.before(shell);shell.append(select);select.classList.add('native-select');select.tabIndex=-1;select.setAttribute('aria-hidden','true');
@@ -158,7 +206,7 @@
     for(const root of roots){decorate(root);root.querySelectorAll('select').forEach(upgradeSelect);root.querySelectorAll('input[list]').forEach(upgradeSuggestions)}
   }
   function upgradeSuggestions(input){
-    if(!HTMLElement.prototype.showPopover||suggestions.has(input))return;
+    if(!supportsPopover||suggestions.has(input))return;
     const list=input.list;if(!list)return;
     input.removeAttribute('list');input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');
     const menu=document.createElement('div');menu.className='select-menu';menu.popover='auto';menu.id=`suggestions-${++sequence}`;menu.setAttribute('role','listbox');menu.setAttribute('aria-label',input.getAttribute('aria-label')||input.labels?.[0]?.textContent.trim()||'建议');input.setAttribute('aria-controls',menu.id);
@@ -200,6 +248,6 @@
     }));
     confirmations=result.then(()=>undefined);return result;
   }
-  window.UI={icon,observe,refresh,confirm:confirmDialog};
+  window.UI={icon,observe,refresh,closeMenus,showActionMenu,confirm:confirmDialog};
   observe(document);
 })();
