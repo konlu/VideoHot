@@ -321,6 +321,7 @@ b, strong { font-weight: 600; }
 }
 
 .select-menu::backdrop { background: transparent; }
+.select-menu[hidden] { display: none; }
 
 .select-menu button {
   display: flex;
