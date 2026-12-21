@@ -232,6 +232,7 @@ class CertAuthority:
                 x509.NameAttribute(NameOID.ORGANIZATION_NAME, "VideoHot"),
                 x509.NameAttribute(NameOID.COMMON_NAME, CA_COMMON_NAME),
             ])
+            ski = x509.SubjectKeyIdentifier.from_public_key(key.public_key())
             cert = (
                 x509.CertificateBuilder()
                 .subject_name(subject)
@@ -255,8 +256,9 @@ class CertAuthority:
                     ),
                     critical=True,
                 )
+                .add_extension(ski, critical=False)
                 .add_extension(
-                    x509.SubjectKeyIdentifier.from_public_key(key.public_key()),
+                    x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(ski),
                     critical=False,
                 )
                 .sign(key, hashes.SHA256())
@@ -318,6 +320,7 @@ class CertAuthority:
             if not need_mint:
                 try:
                     existing = x509.load_pem_x509_certificate(cert_file.read_bytes())
+                    existing.extensions.get_extension_for_class(x509.AuthorityKeyIdentifier)
                     now = datetime.datetime.now(datetime.timezone.utc)
                     if existing.not_valid_after_utc <= now + datetime.timedelta(days=7):
                         need_mint = True
@@ -328,6 +331,11 @@ class CertAuthority:
                 leaf_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
                 now = datetime.datetime.now(datetime.timezone.utc)
                 assert self._ca_cert is not None and self._ca_key is not None
+                try:
+                    ca_ski = self._ca_cert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
+                    aki = x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(ca_ski)
+                except x509.ExtensionNotFound:
+                    aki = x509.AuthorityKeyIdentifier.from_issuer_public_key(self._ca_cert.public_key())
                 leaf_cert = (
                     x509.CertificateBuilder()
                     .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, host)]))
@@ -345,6 +353,11 @@ class CertAuthority:
                         x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]),
                         critical=False,
                     )
+                    .add_extension(
+                        x509.SubjectKeyIdentifier.from_public_key(leaf_key.public_key()),
+                        critical=False,
+                    )
+                    .add_extension(aki, critical=False)
                     .sign(self._ca_key, hashes.SHA256())
                 )
                 key_file.write_bytes(

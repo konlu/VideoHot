@@ -40,11 +40,13 @@ function browserCandidates() {
     'chromium',
     'chromium-browser',
   ];
+  const localAppData = process.env.LOCALAPPDATA;
   const win = [
     'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    ...(localAppData ? [join(localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe')] : []),
   ];
   return [...extra, ...mac, ...linux, ...win];
 }

@@ -91,6 +91,48 @@ class UpdaterTests(unittest.TestCase):
             self.assertTrue(info["has_update"])
             self.assertEqual(info["asset_name"], silicon["name"])
 
+    def test_windows_modes_require_windows_asset_while_source_still_notifies(self):
+        mac_only = [
+            {"name": "VideoHot-v2.0.0-macos-arm64.zip"},
+            {"name": "VideoHot-v2.0.0-macos-x86_64.dmg"},
+        ]
+        setup = {"name": "VideoHot-v2.0.0-Setup.exe"}
+        portable = {"name": "VideoHot-v2.0.0-Portable-win64.zip"}
+
+        for mode, assets, expected in (
+            ("installer", mac_only, False),
+            ("portable", mac_only, False),
+            ("source", mac_only, True),
+            ("installer", [*mac_only, setup], True),
+            ("portable", [*mac_only, setup], False),
+            ("portable", [*mac_only, portable], True),
+        ):
+            with self.subTest(mode=mode, count=len(assets)), \
+                 patch.object(updater, "install_mode", return_value=mode):
+                info = updater._build_check_payload(
+                    {"tag_name": "v2.0.0", "assets": assets},
+                    cached=False, checked_at=0, skipped_version="",
+                )
+                self.assertEqual(info["has_update"], expected)
+
+    @patch.object(sys, "platform", "win32")
+    def test_portable_windows_update_reveals_spaced_path_without_quoting_select(self):
+        import media_store
+
+        spaced_dir = Path(self.tmp.name) / "My Updates"
+        spaced_dir.mkdir()
+        zip_path = spaced_dir / "VideoHot-v2.0.0-Portable-win64.zip"
+        zip_path.write_bytes(b"PK\x03\x04")
+
+        with patch.object(app_paths, "is_frozen", return_value=True), \
+             patch.object(app_paths, "is_portable_mode", return_value=True), \
+             patch.object(media_store, "_win_shell_reveal", return_value=False), \
+             patch("subprocess.Popen") as popen:
+            updater._launch_installer_and_quit(zip_path)
+
+        popen.assert_called_once_with(f'explorer.exe /select,"{zip_path.resolve()}"')
+        self.assertEqual(updater.get_status()["state"], "ready")
+
     def test_parse_sha256sums_handles_bom_and_star(self):
         h1 = "a" * 64
         h2 = "B" * 64

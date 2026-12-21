@@ -4,6 +4,7 @@ import os
 import threading
 import time
 from datetime import datetime
+from urllib.parse import urlparse
 
 import requests
 
@@ -40,6 +41,14 @@ def save_radar_settings(accounts_mod, *, enabled=None, default_interval=None, we
     return get_radar_settings(accounts_mod)
 
 
+_NO_PROXY = {'http': None, 'https': None, 'all': None}
+
+
+def _local_proxies(url: str):
+    host = (urlparse(url).hostname or '').lower()
+    return _NO_PROXY.copy() if host in ('127.0.0.1', 'localhost', '::1') else None
+
+
 def _sync_wx_native_radar(accounts_mod, account: dict, enabled: bool, interval_minutes: int) -> bool:
     """Best-effort mirror of Channels radar rule into wx_channel /api/v1/radar/targets."""
     if not account or account.get('platform') != 'channels':
@@ -50,7 +59,7 @@ def _sync_wx_native_radar(accounts_mod, account: dict, enabled: bool, interval_m
     base = cfg['wx_api'].rstrip('/')
     headers = {'X-Local-Auth': cfg.get('wx_token', ''), 'Content-Type': 'application/json'}
     try:
-        r = requests.get(base + '/api/v1/radar/targets', headers=headers, timeout=2.0)
+        r = requests.get(base + '/api/v1/radar/targets', headers=headers, timeout=2.0, proxies=_local_proxies(base))
         if r.status_code != 200:
             return False
         payload = r.json()
@@ -73,6 +82,7 @@ def _sync_wx_native_radar(accounts_mod, account: dict, enabled: bool, interval_m
                     },
                     headers=headers,
                     timeout=2.0,
+                    proxies=_local_proxies(base),
                 )
             else:
                 requests.post(
@@ -85,6 +95,7 @@ def _sync_wx_native_radar(accounts_mod, account: dict, enabled: bool, interval_m
                     },
                     headers=headers,
                     timeout=2.0,
+                    proxies=_local_proxies(base),
                 )
         elif match and match.get('id'):
             requests.put(
@@ -92,6 +103,7 @@ def _sync_wx_native_radar(accounts_mod, account: dict, enabled: bool, interval_m
                 json={'status': 'paused'},
                 headers=headers,
                 timeout=2.0,
+                proxies=_local_proxies(base),
             )
         return True
     except Exception:
