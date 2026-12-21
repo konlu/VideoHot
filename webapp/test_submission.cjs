@@ -8,6 +8,7 @@ const html = fs.readFileSync(path.join(__dirname, 'workspace.html'), 'utf8');
 const script = html.split('<script>')[1].split('</script>')[0];
 new vm.Script(script); // Also check the complete inline script for syntax errors.
 new vm.Script(fs.readFileSync(path.join(__dirname, 'integration.js'), 'utf8'));
+new vm.Script(fs.readFileSync(path.join(__dirname, 'design.js'), 'utf8'));
 const source = script.slice(script.indexOf('async function analyze()'), script.indexOf('async function showJobs()'));
 
 function harness({status=200, modes=['text','video','transcript'], ids=['1'], error}={}) {
@@ -109,4 +110,31 @@ test('job cards show real progress, unknown progress, queue position, and escape
   assert.doesNotMatch(card,/0%/);
   card=context.jobCard({...job,status:'queued',queue_position:2,created_at:Date.now()/1000});
   assert.match(card,/排队第 2 批/);assert.doesNotMatch(card,/stage-panel/);
+});
+
+test('nav closes fallback popovers without querying :popover-open when unsupported by WKWebView',()=>{
+  let hidden = 0;
+  const makeClassList = () => ({toggle(){}, add(){}, remove(){}});
+  const navSrc = script.slice(script.indexOf('function nav(v)'), script.indexOf('async function loadAccounts()'));
+  const context = vm.createContext({
+    view:'accounts',
+    window:{},
+    stopPoll:()=>{},
+    $:()=>({classList:makeClassList()}),
+    document:{
+      querySelectorAll(sel){
+        if (sel.includes(':popover-open')) {
+          throw new SyntaxError(`'${sel}' is not a valid selector.`);
+        }
+        if (sel === '.select-menu[data-popover-open]') {
+          return [{hidePopover(){ hidden++; }}];
+        }
+        return [];
+      },
+    },
+  });
+  vm.runInContext(navSrc, context);
+  context.nav('settings');
+  assert.equal(context.view, 'settings');
+  assert.equal(hidden, 1);
 });

@@ -316,8 +316,13 @@ b, strong { font-weight: 600; }
   overflow-y: auto;
   font: 13px/1.5 var(--font-sans);
   min-width: 170px;
-  z-index: 1000;
+  z-index: 10050;
   animation: vca-pop-in 0.18s var(--ease-spring);
+}
+
+:root[data-no-native-popover="1"] .select-menu:not([data-popover-open]),
+.select-menu[data-popover-fallback]:not([data-popover-open]) {
+  display: none !important;
 }
 
 .select-menu::backdrop { background: transparent; }
