@@ -464,24 +464,34 @@ function syncScopeCategorySelect(){
 }
 
 function showContextPopover(anchor, actions){
+  const ui=window.UI;
   if(!railContextMenu){
     railContextMenu=document.createElement('div');
     railContextMenu.className='select-menu account-context-menu';
-    railContextMenu.popover='auto';
+    if(ui?.supportsPopover)railContextMenu.popover='auto';
+    else railContextMenu.hidden=true;
     railContextMenu.setAttribute('role','menu');
     document.body.append(railContextMenu);
   }
+  const closeMenu=()=>{
+    if(ui?.closeMenuEl)ui.closeMenuEl(railContextMenu);
+    else{
+      railContextMenu.classList.remove('is-open');
+      railContextMenu.hidden=true;
+    }
+  };
   railContextMenu.replaceChildren();
   for(const act of actions){
     const btn=document.createElement('button');
     btn.type='button';btn.setAttribute('role','menuitem');
     if(act.danger)btn.className='menu-danger';
     btn.textContent=act.label;
-    btn.onclick=()=>{railContextMenu.hidePopover();act.onClick();};
+    btn.onclick=()=>{closeMenu();act.onClick();};
     railContextMenu.append(btn);
   }
-  if(railContextMenu.matches(':popover-open'))railContextMenu.hidePopover();
-  railContextMenu.showPopover();
+  closeMenu();
+  if(ui?.openMenuEl)ui.openMenuEl(railContextMenu,null,anchor);
+  else{railContextMenu.hidden=false;railContextMenu.classList.add('is-open');}
   const r=anchor.getBoundingClientRect(), w=Math.max(156, railContextMenu.getBoundingClientRect().width);
   railContextMenu.style.width=`${w}px`;
   railContextMenu.style.left=`${Math.max(10, Math.min(r.right-w, innerWidth-w-10))}px`;

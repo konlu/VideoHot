@@ -7,6 +7,7 @@ const path = require('node:path');
 const html = fs.readFileSync(path.join(__dirname, 'workspace.html'), 'utf8');
 const script = html.split('<script>')[1].split('</script>')[0];
 new vm.Script(script); // Also check the complete inline script for syntax errors.
+new vm.Script(fs.readFileSync(path.join(__dirname, 'design.js'), 'utf8'));
 new vm.Script(fs.readFileSync(path.join(__dirname, 'integration.js'), 'utf8'));
 const source = script.slice(script.indexOf('async function analyze()'), script.indexOf('async function showJobs()'));
 
@@ -109,4 +110,77 @@ test('job cards show real progress, unknown progress, queue position, and escape
   assert.doesNotMatch(card,/0%/);
   card=context.jobCard({...job,status:'queued',queue_position:2,created_at:Date.now()/1000});
   assert.match(card,/排队第 2 批/);assert.doesNotMatch(card,/stage-panel/);
+});
+
+test('nav and UI popover fallback work when :popover-open selector is unsupported',()=>{
+  const navSource=script.slice(script.indexOf('function nav('),script.indexOf('async function loadAccounts('));
+  const openMenuEl={
+    hidden:false,
+    classes:new Set(['select-menu','is-open']),
+    classList:{remove:c=>openMenuEl.classes.delete(c),add:c=>openMenuEl.classes.add(c),contains:c=>openMenuEl.classes.has(c)},
+  };
+  const cls=()=>({toggle:()=>{},add:()=>{},remove:()=>{}});
+  const navCtx=vm.createContext({
+    view:'',stopPoll:()=>{},
+    $:()=>({classList:cls()}),
+    window:{},
+    document:{
+      querySelectorAll(sel){
+        if(sel.includes(':popover-open'))throw new SyntaxError("'.select-menu:popover-open' is not a valid selector.");
+        if(sel==='.select-menu.is-open')return [openMenuEl];
+        return [];
+      },
+    },
+  });
+  vm.runInContext(navSource,navCtx);
+  navCtx.nav('accounts');
+  assert.equal(navCtx.view,'accounts');
+  assert.equal(openMenuEl.classes.has('is-open'),false);
+  assert.equal(openMenuEl.hidden,true);
+
+  const designCode=fs.readFileSync(path.join(__dirname,'design.js'),'utf8');
+  function makeEl(tag='div'){
+    const classes=new Set(), attrs=new Map(), children=[], listeners=new Map();
+    const el={
+      tagName:tag.toUpperCase(),className:'',id:'',hidden:false,disabled:false,style:{},children,isConnected:true,
+      classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c),toggle:(c,v)=>v===undefined?(classes.has(c)?classes.delete(c):classes.add(c)):(v?classes.add(c):classes.delete(c))},
+      setAttribute:(k,v)=>attrs.set(k,String(v)),getAttribute:k=>attrs.get(k)??null,
+      addEventListener:(t,fn)=>{if(!listeners.has(t))listeners.set(t,[]);listeners.get(t).push(fn)},
+      append:(...nodes)=>children.push(...nodes),before:()=>{},remove:()=>{},replaceChildren:()=>{children.length=0},
+      insertAdjacentHTML:()=>{},querySelector:()=>null,querySelectorAll:()=>[],
+      matches:sel=>{if(sel.includes(':popover-open'))throw new SyntaxError(`'${sel}' is not a valid selector.`);return false},
+      getBoundingClientRect:()=>({left:10,top:20,right:110,bottom:50,width:100,height:30}),
+      contains:node=>node===el||children.includes(node),
+      focus:()=>{},
+    };
+    return el;
+  }
+  const win={addEventListener:()=>{},innerWidth:1280,innerHeight:800};
+  const doc={
+    body:makeEl('body'),
+    createElement:tag=>makeEl(tag),
+    addEventListener:()=>{},
+    querySelectorAll:sel=>{
+      if(sel.includes(':popover-open'))throw new SyntaxError(`'${sel}' is not a valid selector.`);
+      return [];
+    },
+  };
+  const designCtx=vm.createContext({
+    window:win,document:doc,HTMLElement:function(){},MutationObserver:function(){return {observe:()=>{}}},
+    requestAnimationFrame:()=>{},innerWidth:1280,innerHeight:800,
+  });
+  designCtx.HTMLElement.prototype={showPopover(){throw Error('should not call showPopover')},hidePopover(){throw Error('should not call hidePopover')}};
+  vm.runInContext(designCode,designCtx);
+  assert.equal(win.UI.supportsPopover,false);
+
+  const menu=makeEl('div');
+  menu.hidden=true;
+  let closed=0;
+  win.UI.openMenuEl(menu,()=>{closed++},makeEl('button'));
+  assert.equal(win.UI.isMenuOpen(menu),true);
+  assert.equal(menu.hidden,false);
+  win.UI.closeMenuEl(menu);
+  assert.equal(win.UI.isMenuOpen(menu),false);
+  assert.equal(menu.hidden,true);
+  assert.equal(closed,1);
 });

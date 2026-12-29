@@ -93,16 +93,59 @@
   window.addEventListener('scroll',()=>{if(tipTarget)hideFloatTip();},true);
   window.addEventListener('resize',()=>{if(tipTarget)hideFloatTip();});
   const selects=new Map(), suggestions=new Map(), roots=new Set();
-  let sequence=0, scheduled=false, openMenu=null, openAnchor=null;
+  const supportsPopover=(()=>{
+    if(typeof HTMLElement==='undefined'||!HTMLElement.prototype.showPopover||!HTMLElement.prototype.hidePopover)return false;
+    try{document.querySelectorAll('.select-menu:popover-open');return true;}catch{return false;}
+  })();
+  let sequence=0, scheduled=false, openMenu=null, openAnchor=null, openMenuCloser=null;
+  function isMenuOpen(menu){
+    if(!menu)return false;
+    if(supportsPopover){try{return menu.matches(':popover-open')}catch{return false}}
+    return menu.classList.contains('is-open')&&!menu.hidden;
+  }
+  function initMenu(menu){
+    if(supportsPopover){menu.popover='auto';return}
+    menu.hidden=true;
+  }
+  function openMenuEl(menu, closer=null, anchorEl=null){
+    if(openMenu&&openMenu!==menu)closeMenuEl(openMenu);
+    if(supportsPopover){if(!isMenuOpen(menu))menu.showPopover()}
+    else{menu.hidden=false;menu.classList.add('is-open')}
+    openMenu=menu;openMenuCloser=closer;
+    if(anchorEl){const r=anchorEl.getBoundingClientRect();openAnchor={element:anchorEl,left:r.left,top:r.top}}
+    else openAnchor=null;
+  }
+  function closeMenuEl(menu){
+    if(!menu)return;
+    const closer=menu===openMenu?openMenuCloser:null;
+    if(supportsPopover){if(isMenuOpen(menu))try{menu.hidePopover()}catch{}}
+    else{const wasOpen=isMenuOpen(menu);menu.classList.remove('is-open');menu.hidden=true;if(wasOpen)closer?.()}
+    if(openMenu===menu){openMenu=null;openAnchor=null;openMenuCloser=null}
+  }
+  function closePopovers(){
+    if(openMenu)closeMenuEl(openMenu);
+    if(supportsPopover){try{document.querySelectorAll('.select-menu:popover-open').forEach(el=>{try{el.hidePopover()}catch{}})}catch{}}
+    document.querySelectorAll('.select-menu.is-open').forEach(el=>{el.classList.remove('is-open');el.hidden=true});
+  }
+  if(!supportsPopover){
+    document.addEventListener('pointerdown',e=>{
+      if(!openMenu)return;
+      if(openMenu.contains(e.target)||openAnchor?.element?.contains(e.target))return;
+      closeMenuEl(openMenu);
+    },true);
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&openMenu){e.preventDefault();closeMenuEl(openMenu)}
+    });
+  }
   function upgradeSelect(select) {
-    if(!HTMLElement.prototype.showPopover||select.multiple)return;
+    if(select.multiple)return;
     if(selects.has(select)){selects.get(select).sync();return}
     const shell=document.createElement('span');shell.className='select-shell';
     select.before(shell);shell.append(select);select.classList.add('native-select');select.tabIndex=-1;select.setAttribute('aria-hidden','true');
     const trigger=document.createElement('button');trigger.type='button';trigger.className='select-trigger';trigger.id=`select-trigger-${++sequence}`;
     trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
     shell.append(trigger);
-    const menu=document.createElement('div');menu.className='select-menu';menu.id=`select-menu-${sequence}`;menu.popover='auto';menu.setAttribute('role','listbox');
+    const menu=document.createElement('div');menu.className='select-menu';menu.id=`select-menu-${sequence}`;initMenu(menu);menu.setAttribute('role','listbox');
     trigger.setAttribute('aria-controls',menu.id);
     (select.closest('dialog')||document.body).append(menu);
     let signature='';
@@ -115,10 +158,10 @@
       trigger.setAttribute('aria-label',label);menu.setAttribute('aria-label',label);
       if(trigger.disabled!==select.disabled)trigger.disabled=select.disabled;
     }
-    function hide(focus=false){if(menu.matches(':popover-open'))menu.hidePopover();if(focus&&trigger.isConnected)trigger.focus()}
+    function onClose(){trigger.setAttribute('aria-expanded','false');if(openMenu===menu){openMenu=null;openAnchor=null;openMenuCloser=null}}
+    function hide(focus=false){closeMenuEl(menu);if(focus&&trigger.isConnected)trigger.focus()}
     function show(){
       if(trigger.disabled)return;
-      if(openMenu&&openMenu!==menu)openMenu.hidePopover();
       menu.replaceChildren();
       [...select.options].forEach(option=>{
         const item=document.createElement('button');item.type='button';item.setAttribute('role','option');item.setAttribute('aria-selected',String(option.selected));item.disabled=option.disabled;
@@ -126,8 +169,8 @@
         item.onclick=()=>{select.value=option.value;select.dispatchEvent(new Event('input',{bubbles:true}));select.dispatchEvent(new Event('change',{bubbles:true}));sync();hide(true)};
         menu.append(item);
       });
-      menu.showPopover();openMenu=menu;trigger.setAttribute('aria-expanded','true');
-      const r=trigger.getBoundingClientRect();openAnchor={element:trigger,left:r.left,top:r.top};
+      openMenuEl(menu,onClose,trigger);trigger.setAttribute('aria-expanded','true');
+      const r=trigger.getBoundingClientRect();
       const width=Math.min(Math.max(r.width,190),innerWidth-24);
       menu.style.width=`${width}px`;menu.style.left=`${Math.max(12,Math.min(r.left,innerWidth-width-12))}px`;
       const height=menu.getBoundingClientRect().height;
@@ -135,9 +178,9 @@
       (menu.querySelector('[aria-selected=true]:not(:disabled)')||menu.querySelector('button:not(:disabled)'))?.focus({preventScroll:true});
     }
     let wasOpenOnPointerDown=false;
-    trigger.onpointerdown=()=>{wasOpenOnPointerDown=menu.matches(':popover-open')};
-    trigger.onclick=()=>{if(wasOpenOnPointerDown){wasOpenOnPointerDown=false;hide();return}menu.matches(':popover-open')?hide():show()};
-    trigger.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')wasOpenOnPointerDown=menu.matches(':popover-open');if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();show();const items=[...menu.querySelectorAll('button:not(:disabled)')];if(e.key==='Home')items[0]?.focus();if(e.key==='End')items.at(-1)?.focus()}};
+    trigger.onpointerdown=()=>{wasOpenOnPointerDown=isMenuOpen(menu)};
+    trigger.onclick=()=>{if(wasOpenOnPointerDown){wasOpenOnPointerDown=false;hide();return}isMenuOpen(menu)?hide():show()};
+    trigger.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')wasOpenOnPointerDown=isMenuOpen(menu);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();show();const items=[...menu.querySelectorAll('button:not(:disabled)')];if(e.key==='Home')items[0]?.focus();if(e.key==='End')items.at(-1)?.focus()}};
     menu.onkeydown=e=>{
       if(e.key==='Escape'){e.preventDefault();hide(true);return}
       if(e.key==='Tab'){hide();return}
@@ -146,45 +189,45 @@
         e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?items.length-1:(index+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;items[next]?.focus();
       }
     };
-    menu.addEventListener('toggle',()=>{if(!menu.matches(':popover-open')){trigger.setAttribute('aria-expanded','false');if(openMenu===menu)openMenu=null}});
+    if(supportsPopover)menu.addEventListener('toggle',()=>{if(!isMenuOpen(menu))onClose()});
     select.addEventListener('change',sync);select.form?.addEventListener('reset',()=>queueMicrotask(sync));
     select.labels?.forEach(label=>label.addEventListener('click',e=>{e.preventDefault();trigger.focus()}));
     selects.set(select,{sync,menu,shell});sync();
   }
   function refresh(){
     scheduled=false;
-    for(const [select,entry] of selects)if(!select.isConnected){entry.menu.remove();selects.delete(select)}
-    for(const [input,menu] of suggestions)if(!input.isConnected){menu.remove();suggestions.delete(input)}
+    for(const [select,entry] of selects)if(!select.isConnected){if(openMenu===entry.menu)closeMenuEl(entry.menu);entry.menu.remove();selects.delete(select)}
+    for(const [input,menu] of suggestions)if(!input.isConnected){if(openMenu===menu)closeMenuEl(menu);menu.remove();suggestions.delete(input)}
     for(const root of roots){decorate(root);root.querySelectorAll('select').forEach(upgradeSelect);root.querySelectorAll('input[list]').forEach(upgradeSuggestions)}
   }
   function upgradeSuggestions(input){
-    if(!HTMLElement.prototype.showPopover||suggestions.has(input))return;
+    if(suggestions.has(input))return;
     const list=input.list;if(!list)return;
     input.removeAttribute('list');input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');
-    const menu=document.createElement('div');menu.className='select-menu';menu.popover='auto';menu.id=`suggestions-${++sequence}`;menu.setAttribute('role','listbox');menu.setAttribute('aria-label',input.getAttribute('aria-label')||input.labels?.[0]?.textContent.trim()||'建议');input.setAttribute('aria-controls',menu.id);
+    const menu=document.createElement('div');menu.className='select-menu';initMenu(menu);menu.id=`suggestions-${++sequence}`;menu.setAttribute('role','listbox');menu.setAttribute('aria-label',input.getAttribute('aria-label')||input.labels?.[0]?.textContent.trim()||'建议');input.setAttribute('aria-controls',menu.id);
     (input.closest('dialog')||document.body).append(menu);suggestions.set(input,menu);
-    function hide(){if(menu.matches(':popover-open'))menu.hidePopover()}
+    function onClose(){input.setAttribute('aria-expanded','false');if(openMenu===menu){openMenu=null;openAnchor=null;openMenuCloser=null}}
+    function hide(){closeMenuEl(menu)}
     function show(){
       const values=[...new Set([...list.options].map(o=>o.value))].filter(v=>v.toLowerCase().includes(input.value.toLowerCase())).slice(0,30);
       if(!values.length){hide();return}
-      if(openMenu&&openMenu!==menu)openMenu.hidePopover();
       menu.replaceChildren();values.forEach(value=>{const option=document.createElement('button');option.type='button';option.setAttribute('role','option');option.setAttribute('aria-selected',String(value===input.value));option.textContent=value;option.onclick=()=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));hide();input.focus()};menu.append(option)});
-      if(!menu.matches(':popover-open'))menu.showPopover();openMenu=menu;input.setAttribute('aria-expanded','true');
-      const r=input.getBoundingClientRect();openAnchor={element:input,left:r.left,top:r.top};const width=Math.min(Math.max(r.width,190),innerWidth-24);menu.style.width=`${width}px`;menu.style.left=`${Math.max(12,Math.min(r.left,innerWidth-width-12))}px`;const height=menu.getBoundingClientRect().height;menu.style.top=`${r.bottom+height+8>innerHeight?Math.max(12,r.top-height-6):r.bottom+6}px`;
+      openMenuEl(menu,onClose,input);input.setAttribute('aria-expanded','true');
+      const r=input.getBoundingClientRect();const width=Math.min(Math.max(r.width,190),innerWidth-24);menu.style.width=`${width}px`;menu.style.left=`${Math.max(12,Math.min(r.left,innerWidth-width-12))}px`;const height=menu.getBoundingClientRect().height;menu.style.top=`${r.bottom+height+8>innerHeight?Math.max(12,r.top-height-6):r.bottom+6}px`;
     }
     input.addEventListener('input',show);input.addEventListener('click',show);
-    input.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();show();menu.querySelector('button')?.focus()}if(e.key==='Escape'&&menu.matches(':popover-open')){e.preventDefault();hide()}});
+    input.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();show();menu.querySelector('button')?.focus()}if(e.key==='Escape'&&isMenuOpen(menu)){e.preventDefault();hide()}});
     menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();hide();input.focus()}else if(e.key==='Tab')hide();else if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();const items=[...menu.children],index=items.indexOf(document.activeElement);items[(index+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus()}});
-    menu.addEventListener('toggle',()=>{if(!menu.matches(':popover-open')){input.setAttribute('aria-expanded','false');if(openMenu===menu)openMenu=null}});
+    if(supportsPopover)menu.addEventListener('toggle',()=>{if(!isMenuOpen(menu))onClose()});
   }
   function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(refresh)}}
   function observe(root){if(roots.has(root))return;roots.add(root);new MutationObserver(schedule).observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','selected','value']});refresh()}
-  window.addEventListener('resize',()=>openMenu?.hidePopover());
+  window.addEventListener('resize',()=>closePopovers());
   window.addEventListener('scroll',e=>{
     if(!openMenu||openMenu.contains(e.target)||!openAnchor)return;
     const r=openAnchor.element.getBoundingClientRect();
     // Delayed scroll events from bringing the trigger into view must not close a new menu.
-    if(!openAnchor.element.isConnected||Math.abs(r.left-openAnchor.left)>1||Math.abs(r.top-openAnchor.top)>1)openMenu.hidePopover();
+    if(!openAnchor.element.isConnected||Math.abs(r.left-openAnchor.left)>1||Math.abs(r.top-openAnchor.top)>1)closePopovers();
   },true);
   let confirmations=Promise.resolve();
   function confirmDialog(message,{title='确认操作',accept='确认',symbol='info'}={}){
@@ -200,6 +243,6 @@
     }));
     confirmations=result.then(()=>undefined);return result;
   }
-  window.UI={icon,observe,refresh,confirm:confirmDialog};
+  window.UI={icon,observe,refresh,confirm:confirmDialog,supportsPopover,isMenuOpen,openMenuEl,closeMenuEl,closePopovers};
   observe(document);
 })();
