@@ -64,13 +64,21 @@ def lowest_douyin_videos(raw):
     return urls
 
 
+_NO_PROXY = {'http': None, 'https': None, 'all': None}
+
+
+def _local_proxies(url):
+    host = (urlparse(url).hostname or '').lower()
+    return _NO_PROXY.copy() if host in ('127.0.0.1', 'localhost', '::1') else None
+
+
 def download_channels(item, account, raw, cfg, progress):
     root = cfg['wx_download'].rstrip('/')
     headers = {'X-Local-Auth':cfg.get('wx_token','')}
     record_url = root + '/api/downloads/' + quote(str(item['id']), safe='')
 
     def read_record():
-        response = requests.get(record_url, headers=headers, timeout=10)
+        response = requests.get(record_url, headers=headers, timeout=10, proxies=_local_proxies(root))
         if response.status_code == 404:
             return {}
         response.raise_for_status()
@@ -105,7 +113,7 @@ def download_channels(item, account, raw, cfg, progress):
                 'author':account['name'], 'key':str(media.get('decodeKey') or '')}
         if fmt:
             body['fileFormat'] = fmt
-        response = requests.post(root+'/__wx_channels_api/download_video', json=body, headers=headers, timeout=30)
+        response = requests.post(root+'/__wx_channels_api/download_video', json=body, headers=headers, timeout=30, proxies=_local_proxies(root))
         response.raise_for_status()
         payload = response.json()
         if payload.get('code',0) != 0 or payload.get('success') is False:
@@ -128,7 +136,7 @@ def download_channels(item, account, raw, cfg, progress):
                 break
             percent, detail = None, '正在等待视频号助手返回下载结果'
             try:
-                response = requests.get(root+'/__wx_channels_api/batch_progress', headers=headers, timeout=5)
+                response = requests.get(root+'/__wx_channels_api/batch_progress', headers=headers, timeout=5, proxies=_local_proxies(root))
                 response.raise_for_status()
                 data = response.json().get('data') or {}
                 tasks = (data.get('tasks') or []) + ([data['currentTask']] if data.get('currentTask') else [])

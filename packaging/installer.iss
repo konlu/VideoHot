@@ -1,4 +1,4 @@
-; Inno Setup 6 Installer Script for VideoHot
+﻿; Inno Setup 6 Installer Script for VideoHot
 ; Builds: release\VideoHot-v<AppVersion>-Setup.exe
 
 #ifndef AppVersion

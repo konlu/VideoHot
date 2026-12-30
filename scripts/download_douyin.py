@@ -55,7 +55,18 @@ def load_saved_cookie() -> str:
     env = (os.environ.get("DOUYIN_COOKIE") or "").strip()
     if env:
         return env
-    db = Path(__file__).resolve().parent.parent / "webapp" / "accounts.sqlite3"
+    try:
+        import app_paths
+        db = app_paths.data_dir() / "accounts.sqlite3"
+    except ImportError:
+        webapp = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)).resolve() / "webapp"
+        if str(webapp) not in sys.path:
+            sys.path.insert(0, str(webapp))
+        try:
+            import app_paths
+            db = app_paths.data_dir() / "accounts.sqlite3"
+        except ImportError:
+            db = webapp / "accounts.sqlite3"
     if not db.is_file():
         return ""
     try:
@@ -312,12 +323,16 @@ def try_browser_extract(url: str, info_out: Optional[dict] = None) -> list[str]:
 
 
 def try_ytdlp(url: str, output_path: str, cookie: str = "") -> bool:
-    ytdlp = shutil.which("yt-dlp")
-    if not ytdlp:
-        return False
+    if getattr(sys, "frozen", False):
+        cmd_prefix = [sys.executable, "--yt-dlp-worker"]
+    else:
+        ytdlp = shutil.which("yt-dlp")
+        if not ytdlp:
+            return False
+        cmd_prefix = [ytdlp]
     print("   尝试 yt-dlp ...")
     cmd = [
-        ytdlp,
+        *cmd_prefix,
         "-f",
         "bv*+ba/b",
         "--merge-output-format",
@@ -329,7 +344,7 @@ def try_ytdlp(url: str, output_path: str, cookie: str = "") -> bool:
     ]
     cookie = (cookie or "").strip()
     if cookie:
-        cmd[1:1] = ["--add-header", f"Cookie: {cookie}"]
+        cmd[len(cmd_prefix):len(cmd_prefix)] = ["--add-header", f"Cookie: {cookie}"]
     try:
         proc = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=180)
     except (OSError, subprocess.TimeoutExpired) as exc:

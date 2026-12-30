@@ -252,9 +252,8 @@ def prepend_collect_log(account_lib: str, raw: str, urls: list[str],
     account_lib = (account_lib or "").strip()
     if not account_lib or not urls:
         return None
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-    stamp = stamp or datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M")
+    from datetime import datetime, timedelta, timezone
+    stamp = stamp or datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
 
     path = _collect_log_path(account_lib)
     path.parent.mkdir(parents=True, exist_ok=True)

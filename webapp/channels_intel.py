@@ -4,6 +4,7 @@ import json
 import re
 import time
 from datetime import datetime
+from urllib.parse import urlparse
 
 import requests
 
@@ -406,18 +407,26 @@ def adopt_discovered_video(accounts_mod, payload: dict, category: str = '黑马�
     return {'account_id': aid, 'work_id': saved_wid, 'created_account': created}
 
 
+_NO_PROXY = {'http': None, 'https': None, 'all': None}
+
+
+def _local_proxies(url: str):
+    host = (urlparse(url).hostname or '').lower()
+    return _NO_PROXY.copy() if host in ('127.0.0.1', 'localhost', '::1') else None
+
+
 def _wx_post(accounts_mod, path: str, body: dict, timeout: int = 90) -> dict:
     """POST JSON directly to local wx_channel helper with identical auth & error handling."""
     cfg = accounts_mod.settings()
     base = cfg['wx_api'].rstrip('/')
     headers = {'X-Local-Auth': cfg.get('wx_token', ''), 'Content-Type': 'application/json'}
     try:
-        r = requests.post(base + path, json=body, headers=headers, timeout=timeout)
+        r = requests.post(base + path, json=body, headers=headers, timeout=timeout, proxies=_local_proxies(base))
     except requests.RequestException:
         if not accounts_mod.wx_helper_listening():
             accounts_mod.ensure_wx_helper()
         try:
-            r = requests.post(base + path, json=body, headers=headers, timeout=timeout)
+            r = requests.post(base + path, json=body, headers=headers, timeout=timeout, proxies=_local_proxies(base))
         except requests.RequestException as exc:
             raise ValueError('无法连接微信视频号助手，请确认电脑微信已打开「视频号」窗口。') from exc
     data = r.json() if r.content else {}

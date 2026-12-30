@@ -193,7 +193,7 @@ def _build_check_payload(release: dict, *, cached: bool, checked_at: float, skip
     latest = tag.lstrip("vV")
     mode = install_mode()
     target, checksum_asset = _pick_release_assets(release, mode)
-    has_update = is_newer_version(latest, current) and (mode != "macos" or target is not None)
+    has_update = is_newer_version(latest, current) and (mode == "source" or target is not None)
 
     return {
         "ok": True,
@@ -358,7 +358,8 @@ def _launch_installer_and_quit(installer_path: Path) -> None:
         return
     if mode == "portable":
         if sys.platform.startswith("win"):
-            subprocess.Popen(["explorer.exe", f"/select,{installer_path}"])
+            import media_store
+            media_store.reveal_in_explorer(installer_path)
         _set_state(state="ready", stage="便携版压缩包已校验完成，已在文件管理器中定位")
         return
 

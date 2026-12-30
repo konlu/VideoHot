@@ -87,11 +87,20 @@ def setup_ffmpeg() -> dict:
 
 
 def setup_asr() -> dict:
-    if app_paths.is_frozen() and sys.platform == 'darwin':
+    if app_paths.is_frozen():
         import asr_worker
-        if asr_worker.is_available() and shutil.which('node'):
+        if sys.platform == 'darwin':
+            if asr_worker.is_available() and shutil.which('node'):
+                return {'ok': True, 'msg': '内置离线转写引擎已就绪'}
+            return {'ok': False, 'msg': '应用内的转写引擎或模型缺失，请重新安装完整的 macOS 版'}
+        node = app_paths.resolve_node()
+        has_node = Path(node).is_file() or bool(shutil.which(node))
+        if has_node and asr_worker.is_available():
             return {'ok': True, 'msg': '内置离线转写引擎已就绪'}
-        return {'ok': False, 'msg': '应用内的转写引擎或模型缺失，请重新安装完整的 macOS 版'}
+        coli = app_paths.resolve_local_asr_dir() / 'node_modules' / '@marswave' / 'coli' / 'distribution' / 'source' / 'cli.js'
+        if has_node and coli.is_file():
+            return {'ok': True, 'msg': '内置本地转写组件已就绪（首次转写将自动下载模型）'}
+        return {'ok': False, 'msg': '应用内的转写引擎缺失，请重新安装 VideoHot'}
     asr_dir = ROOT / 'tools' / 'local-asr'
     if not (asr_dir / 'package.json').is_file():
         return {'ok': False, 'msg': '缺少 tools/local-asr/package.json'}
