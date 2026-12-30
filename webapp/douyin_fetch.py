@@ -1,17 +1,43 @@
 """Run F2 in its own environment. Stdout carries only JSON page/account events."""
 import asyncio
 import contextlib
+import errno
 import json
 import os
 import random
 import re
+import socket
+import ssl
 import sys
+import tempfile
 from urllib.parse import urlparse
 
 from sync_policy import PagePolicy
 
 _DOUYIN_URL_RE = re.compile(r'https?://(?:www\.|m\.|v\.)?douyin\.com/[^\s"\'<>]+', re.I)
 _SEC_UID_RE = re.compile(r'/user/([^/?#]+)')
+_FETCH_FAILED_MSG = '抖音采集失败，请检查 Cookie、主页链接和平台访问状态。'
+_LOCAL_FS_ERRNOS = {errno.EROFS, errno.EACCES, errno.EPERM, errno.ENOSPC}
+_NETWORK_ERRORS = (ConnectionError, TimeoutError, socket.gaierror, socket.herror, ssl.SSLError)
+
+
+def enter_writable_dir() -> str:
+    """F2 creates ./logs on import. Apps launched from Finder start in `/` and Windows installs
+    may start in Program Files, both read-only, so run the worker from the writable data dir."""
+    try:
+        import app_paths
+        os.chdir(app_paths.data_dir())
+    except Exception:
+        with contextlib.suppress(OSError):
+            os.chdir(tempfile.gettempdir())
+    return os.getcwd()
+
+
+def failure_message(exc: BaseException) -> str:
+    """Local file-system errors (read-only dir, no permission, disk full) are not Cookie problems."""
+    if isinstance(exc, OSError) and not isinstance(exc, _NETWORK_ERRORS) and exc.errno in _LOCAL_FS_ERRNOS:
+        return f'抖音采集进程无法写入本地文件（{exc}），请检查软件数据目录的权限和磁盘空间后重试；这与 Cookie 和主页链接无关。'
+    return _FETCH_FAILED_MSG
 
 
 def extract_douyin_url(text: str) -> str:
@@ -227,8 +253,8 @@ async def fetch(cfg, emit=None):
                 raise
             except ValueError as exc:
                 result = {'error': str(exc)}
-            except Exception:
-                result = {'error': '抖音采集失败，请检查 Cookie、主页链接和平台访问状态。'}
+            except Exception as exc:
+                result = {'error': failure_message(exc)}
             event = {'id': account['id'], 'done': True, **result}
             if emit:
                 event.pop('items', None)
@@ -239,6 +265,7 @@ async def fetch(cfg, emit=None):
 
 
 def main() -> None:
+    enter_writable_dir()
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, 'reconfigure'):
             try:
@@ -260,7 +287,7 @@ def main() -> None:
         except ValueError as exc:
             result = {'error': str(exc), 'error_type': type(exc).__name__}
         except Exception as exc:
-            result = {'error': '抖音采集失败，请检查 Cookie、主页链接和平台访问状态。', 'error_type': type(exc).__name__}
+            result = {'error': failure_message(exc), 'error_type': type(exc).__name__}
         if cfg.get('stream') and not result.get('error'):
             result = {'done': True, 'exhausted': result.get('exhausted', False)}
         emit(result)
